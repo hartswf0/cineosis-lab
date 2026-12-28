@@ -1,0 +1,15 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required']});const desk=process.argv[2]=='desk';const c=await b.newContext(desk?{viewport:{width:1300,height:820}}:{viewport:{width:360,height:640},hasTouch:true,isMobile:true});const p=await c.newPage(),er=[];p.on('pageerror',e=>er.push(e.message));setTimeout(()=>{console.log('TIMEOUT',er);process.exit(1)},80000);const st=()=>p.evaluate(()=>__t.s),w=ms=>p.waitForTimeout(ms),show=async t=>{const s=await st();console.log(t,'|',s.say,'|',s.hint,'|',s.hero.title.slice(0,20),'| cards',s.cards.length,'icons',s.icons.length)};
+const go=async()=>{await p.goto('http://localhost:8796/#test');await p.waitForFunction(()=>window.__t&&__t.s.hero);await w(1200)};await go();
+const trace=async()=>{const s=await st(),h=s.hero,l=await p.evaluate(n=>__t.own(n)[0],h.n);await p.mouse.move(h.x+l[0][0]*h.w/h.ar,h.y+l[0][1]*h.w/h.ar);await p.mouse.down();for(const q of l.slice(1)){await p.mouse.move(h.x+q[0]*h.w/h.ar+3,h.y+q[1]*h.w/h.ar);await w(12)}await p.mouse.up()};
+const drag=async(a,z)=>{await p.mouse.move(...a);await p.mouse.down();await p.mouse.move((a[0]+z[0])/2,(a[1]+z[1])/2,{steps:4});await p.mouse.move(...z,{steps:4});await w(80);await p.mouse.up()};
+await trace();await w(2600);await show('tree');await p.click('#next');await w(900);await show('next: line parks itself');
+await trace();await w(2500);await show('seed traced');
+let s=await st(),i=s.icons[0],h=s.hero;await drag([i.x+27,i.y+27],[h.x+h.w/2,h.y+60]);await w(1200);await show('tree line on seed');
+await p.screenshot({path:`X${desk?1:0}.jpg`,type:'jpeg'});
+s=await st();for(const n of[2,4]){s=await st();const q=s.cards[n];if(!q)continue;i=s.icons[0];await drag([i.x+27,i.y+27],[q.x+q.w/2,q.y+q.h/2]);await w(3000);await show('tree line on card '+n+' '+q.what)}
+s=await st();let q=s.cards[0];await drag([q.x+q.w/2,q.y+q.h/2],[2,q.y+q.h/2]);await w(500);await show('card thrown left');
+s=await st();q=s.cards[1];await drag([q.x+q.w/2,q.y+q.h/2],[q.x+q.w/2+40,q.y+q.h/2+20]);const s2=await st();console.log('moved & stays',Math.round(s2.cards[1].x-q.x));
+for(let k=0;k<4;k++){s=await st();q=s.cards[k%3];if(q)await p.mouse.click(q.x+q.w/2,q.y+q.h/2);await w(130)}await w(3000);await show('fast taps');for(let k=0;k<5;k++){await p.click('#undo',{timeout:800}).catch(()=>{});await w(120)}await w(1200);await show('undo x5');
+await p.reload();await p.waitForFunction(()=>window.__t&&__t.s.hero);await w(1000);await show('reload');s=await st();i=s.icons.at(-1);await p.mouse.click(i.x+27,i.y+27);await w(3000);await show('icon tapped');await p.screenshot({path:`Y${desk?1:0}.jpg`,type:'jpeg'});
+s=await st();h=s.hero;await drag([h.x+h.w*.2,h.y+h.w/h.ar*.85],[h.x+h.w*.85,h.y+h.w/h.ar*.8]);await w(7000);await show('straight free line');
+console.log('videos on page',await p.evaluate(()=>document.querySelectorAll('video').length),'overflow',await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),'errors',er);process.exit(0)})()

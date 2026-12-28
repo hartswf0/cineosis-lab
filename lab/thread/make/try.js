@@ -1,0 +1,5 @@
+const fs=require('fs'),M=require('../any2/site/moves.js');globalThis.apart=M.apart;eval(fs.readFileSync('match.js','utf8').replace('"use strict";','').replace(/const /g,'var '));
+const S=JSON.parse(fs.readFileSync('../any2/site/shots.json'));const f=require('vm');const src=fs.readFileSync('../any2/site/find.js','utf8');const rs=eval('('+src.match(/function resample[\s\S]*?\n}/)[0]+')');
+const prep=v=>({...v,a:M.shape(rs(v.p,16)),b:M.shape(v.p),lean:{},sp:M.span(v.p)});const P=JSON.parse(fs.readFileSync('pool.json')).map(prep);
+const res={};for(const q of P){const m=new Map();for(const v of P){if(S[v.n].film===S[q.n].film||v.w===q.w)continue;const d=nearness(q,v)-.12*Math.min(.5,v.sp);if(!m.has(v.w)||m.get(v.w).d>d)m.set(v.w,{k:P.indexOf(v),d})}res[P.indexOf(q)]=[...m.values()].sort((a,b)=>a.d-b.d).slice(0,7).map(x=>[x.k,+x.d.toFixed(2)])}
+fs.writeFileSync('try.json',JSON.stringify(res));const o=Object.entries(res).map(([k,t])=>[P[k].w,(t.slice(0,6).reduce((s,x)=>s+x[1],0)/6).toFixed(2),t.map(x=>P[x[0]].w+x[1]).join(' ')]).sort((a,b)=>a[1]-b[1]);console.log(o.map(x=>x.join(' | ')).join('\n'));
