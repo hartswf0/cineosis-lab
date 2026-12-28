@@ -1,0 +1,4 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required']});const c=await b.newContext({viewport:{width:390,height:780},hasTouch:true,isMobile:true});const p=await c.newPage();const er=[];p.on('pageerror',e=>er.push(e.message));p.on('console',m=>m.type()=='error'&&er.push(m.text()));
+await p.goto('http://localhost:8791/index.html');await p.waitForTimeout(2200);let n=0;const S=()=>p.screenshot({path:`nav${String(n++).padStart(2,'0')}.jpg`,type:'jpeg'});await S();
+for(const v of ['hold','follow','paint','hold']){await p.tap(`[data-go=${v}]`);await p.waitForTimeout(2300);await S();await p.tap('#back');await p.waitForTimeout(500);console.log(v,await p.evaluate(()=>[document.body.className,document.querySelectorAll('#stage>video').length,location.hash]))}await S();
+await p.setViewportSize({width:1200,height:760});await p.waitForTimeout(400);await S();console.log('errors',er);await b.close()})()

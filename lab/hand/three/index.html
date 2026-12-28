@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Same hand, three ways</title>
+<meta name="claude:search" content="Three full-screen touch pieces made of public-domain archive film. In Hold, a finger stays down and the shot under it keeps changing to one moving the same way. In Follow, a finger follows a light in the dark and then sees whose movement it made. In Paint, each stroke becomes a brush stroke of moving film on paper.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="base.css">
+</head>
+<body>
+<div id="stage"><canvas id="ink"></canvas><div id="who" aria-live="polite"></div><div id="tools"><button id="undo">Undo</button><button id="fresh">New page</button></div></div>
+<div id="end"></div>
+<button id="back" aria-label="Back to the three">&#8592;</button>
+<nav id="doors">
+<button class="film" data-go="hold"><video muted loop playsinline></video><span>Hold</span></button>
+<button data-go="follow"><svg viewBox="0 0 390 260" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><radialGradient id="g"><stop offset="0" stop-color="#ffd23c" stop-opacity=".45"/><stop offset="1" stop-color="#ffd23c" stop-opacity="0"/></radialGradient></defs><g class="lamp"><circle cx="275" cy="95" r="80" fill="url(#g)"/><circle cx="275" cy="95" r="13" fill="#ffd23c"/></g></svg><span>Follow</span></button>
+<button class="paper" data-go="paint"><canvas aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%"></canvas><span>Paint</span></button>
+</nav>
+<script src="../core.js"></script>
+<script src="base.js"></script>
+<script src="hold.js"></script>
+<script src="follow.js"></script>
+<script src="paint.js"></script>
+<script>
+{
+  const film = $('#doors video'), cv = $('#doors canvas'), start = () => location.hash.slice(1).replace('-test', ''), src = document.createElement('video');
+  let shots = [], home = false;
+  src.muted = src.loop = src.playsInline = true;
+  // the paper door carries one stroke of living film
+  function brush() {
+    if (!home) return; requestAnimationFrame(brush); const w = cv.clientWidth, h = cv.clientHeight, d = Math.min(devicePixelRatio || 1, 2); if (cv.width !== Math.round(w * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+    const c = cv.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, w, h); c.lineCap = 'round'; c.strokeStyle = '#1b1613'; c.lineWidth = 7;
+    for (let j = 0; j < 17; j++) { const y = h * .16 + j * 5.2, a = w * .34 + 11 * Math.sin(j * 2.7), b = w * .93 - 14 * Math.abs(Math.sin(j * 1.9)); c.beginPath(); c.moveTo(a, y + 12); c.quadraticCurveTo((a + b) / 2, y - 20, b, y + 8); c.stroke(); }
+    if (src.readyState >= 2) { c.globalCompositeOperation = 'source-in'; const k = w * .7; c.drawImage(src, w * .3, h * .3 - k * .37, k, k * .75); }
+  }
+  async function front() { if (leave) leave(); document.body.className = ''; home = true; brush(); await library; const put = async (v, id) => { const s = shots.find(q => q.id === id); const u = s && (await pack(s.pack))[id]; if (u && home) { if (v.src !== u) v.src = u; v.play().catch(() => {}); } }; put(film, 223); put(src, 402); }
+  function go(n) { home = false; film.pause(); src.pause(); enter(n); }
+  library.then(j => { shots = j; });
+  const route = () => { const n = start(); ROOMS[n] ? go(n) : front(); };
+  document.querySelectorAll('#doors button').forEach(b => b.onclick = () => { if (start() === b.dataset.go) go(b.dataset.go); else location.hash = b.dataset.go; });
+  $('#back').onclick = () => { if (location.hash) location.hash = ''; else front(); };
+  addEventListener('hashchange', route); route();
+}
+</script>
+</body>
+</html>
