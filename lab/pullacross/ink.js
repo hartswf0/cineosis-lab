@@ -1,6 +1,6 @@
 'use strict';
 // The paper and the cutting table share the same archive, sound clock and edits.
-let drawing = true,
+let drawing = false,
   forms = [],
   focusInk = null,
   inkNumber = 0,
@@ -251,8 +251,7 @@ function switchPaper(on) {
   resetFingers();
   msg.style.opacity = 0;
   if (!on) {
-    arrange(false);
-    hint('Pull clips together · tap the pen to draw', 2400);
+    for (const o of items) geom(o);
   }
 }
 function resetFingers() {
@@ -375,7 +374,7 @@ function join(p, q) {
 function inkDown(e) {
   let x = e.clientX,
     y = e.clientY;
-  if (x > W - 91 && y < 55 && !fingers.size) {
+  if (y < 54 && !fingers.size) {
     switchPaper(false);
     return;
   }
@@ -507,6 +506,12 @@ function inkUp(e, cancel = false) {
     p.path = d.orig;
     keepOnPaper(p, d.ox, d.oy);
     p.bowX = p.bowY = 0;
+    return;
+  }
+  if (d.moved && !p.mate && d.kind === 'move' && paperTarget(e.clientX, e.clientY) >= 0) {
+    keepOnPaper(p, d.ox, d.oy);
+    pasteDrawing(p, paperTarget(e.clientX, e.clientY));
+    saveInk();
     return;
   }
   if (d.moved && p.mate && d.kind === 'move' && distance(p, p.mate) < unit() * 0.22) {
@@ -713,6 +718,7 @@ function paintShape(p, now, example = false) {
       if (p.mate && pY(p.mate) > pY(p) + 45) y = clamp(g.y - 17, 68, H - 35);
       if (p.mate && Math.abs(pY(p) - pY(p.mate)) < 50) y = clamp(g.y + g.h + 18, 60, H - 42);
       if (p.open) y = H - 30;
+      else y = clamp(y, 74, H - 65);
       ctx.fillStyle = '#151716';
       box(ctx, x - bw / 2, y - 11, bw, 22, 11);
       ctx.fill();
@@ -808,25 +814,6 @@ function joinDot(m, pre) {
     ctx.stroke();
   }
 }
-function penHit(x, y) {
-  return x > W - 54 && y < 49;
-}
-function penTab() {
-  ctx.save();
-  ctx.translate(W - 27, 25);
-  dotInk(0, 0, 21, '#fff');
-  dotInk(0, 0, 19, '#161716');
-  ctx.beginPath();
-  ctx.moveTo(-11, 7);
-  ctx.bezierCurveTo(3, -13, 4, 11, -4, 5);
-  ctx.quadraticCurveTo(-8, -1, 10, -7);
-  ctx.strokeStyle = 'white';
-  ctx.lineWidth = 2.2;
-  ctx.lineCap = 'round';
-  ctx.stroke();
-  dotInk(9, -7, 3.6, tones[0]);
-  ctx.restore();
-}
 function cutTab() {
   ctx.save();
   let x = W - 84,
@@ -891,8 +878,7 @@ function paintPaper() {
   let now = performance.now();
   backdrop();
   ctx.save();
-  textInk('Pullacross', 16, 32, 19, '#151615', 'left');
-  cutTab();
+
   const touches = [...fingers.values()];
   if (!forms.length && !touches.length) intro(now);
   let dots = [],
@@ -939,24 +925,26 @@ function paintPaper() {
       : touches.some((d) => d.y >= H - 5)
         ? 'Release to remove'
         : forms.length === 1
-          ? 'Tap for another · draw a second movement'
+          ? 'Drag onto Left or Right · tap for another'
           : p.mate
             ? 'Stretch for matches · tap the join to cut'
             : 'Pull two shapes together';
     if (touches.some((d) => d.kind === 'link' && !d.moved)) guide = 'Hold to separate';
     if (touches.some((d) => d.kind === 'rim')) guide = 'Release to search the new shape';
-    if (!held) textInk(guide, W / 2, H - 17, clamp(W / 31, 11, 14));
-    if (p.obj && !held)
+    if (!held && (H > 420 || !forms.some((p) => p.geom.y + p.geom.h > H - 39)))
+      textInk(guide, W / 2, H - 17, clamp(W / 31, 11, 14));
+    if (p.obj && !held && H > 420)
       textInk(
         p.index + 1 + ' / ' + p.hits.length + '   ·   ' + (enabled ? kind(p.obj) : 'Muted'),
-        16,
-        50,
+        W / 2,
+        H - 35,
         11,
         '#424a4b',
-        'left',
+        'center',
         'monospace',
       );
   }
+  if (!held) cutTargets();
   ctx.restore();
 }
 function inkTick(now, dt) {

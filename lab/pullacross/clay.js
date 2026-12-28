@@ -1,5 +1,6 @@
 'use strict';
 // A gesture binds two time ranges. Only a release commits a replacement.
+let alignedGesture = null;
 let seq = 0,
   hits = [],
   pair = null,
@@ -24,6 +25,7 @@ function updateScene(a, b) {
   sources = [a, b, ...rest].slice(0, 8);
   items = [...sources, cut];
   arrange(true);
+  retainStash();
   for (const o of items) {
     if (!isFinite(o.x)) place(o, W / 2, H / 2, false);
   }
@@ -51,6 +53,7 @@ async function study(align) {
   let tag = seq,
     [a, b] = parts;
   pending = true;
+  alignedGesture = align ? previousTable : null;
   if (!a.field || !b.field) {
     hint('Reading the movement…');
     await Promise.all([a.ready, b.ready]);
@@ -96,6 +99,7 @@ function motionResult({ data: d }) {
       cut.run = true;
       stopVoice();
       showUntil = performance.now() + 6600;
+      rememberTable(alignedGesture !== null && historyStack.at(-1) === alignedGesture);
     }
     relation = pair.score > 0.38 ? 'Shared motion' : pair.score > 0.12 ? 'Loose match' : 'Little overlap';
     if (selected) hint(relation + ' · stretch the bridge', 3000);
@@ -474,7 +478,7 @@ let atlasOpen = false,
 function bead() {
   ctx.save();
   let y = H + 4,
-    w = W - 58,
+    w = !drawing && !atlasOpen ? toolsLeft() - 4 : W - 58,
     h = bar - 8;
   ctx.fillStyle = '#111511';
   box(ctx, 5, y, w - 4, h, 8);
@@ -490,12 +494,19 @@ function bead() {
   ctx.fillStyle = '#fff';
   ctx.textAlign = 'left';
   ctx.fillText(
-    atlasOpen ? (group < 0 ? '↓   Cut' : '‹   120') : '↑   ' + catalog.meta.n.toLocaleString('en-US'),
+    atlasOpen
+      ? group < 0
+        ? drawing
+          ? '↓  Draw'
+          : '↓   Cut'
+        : '‹   120'
+      : '↑   ' + catalog.meta.n.toLocaleString('en-US'),
     16,
     y + h / 2 + 5,
   );
   ctx.restore();
   ctx.save();
+  if (!drawing && !atlasOpen) tableTools();
   ctx.translate(W - 29, H + bar / 2);
   ctx.fillStyle = '#181b18';
   ctx.beginPath();

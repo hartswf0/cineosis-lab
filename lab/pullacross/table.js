@@ -40,17 +40,21 @@ function hint(t, ms = 3200) {
 function nextGuide() {
   hint(
     [
-      'Pull two pictures together',
-      'Stretch the colored bridge for matches',
+      'Pull clips together · drag a strip into the cut',
+      'Stretch the bridge for matches · tap to trace',
+      'Draw a line to search · close a loop to save',
+      'Shake a picture to clear space · double-tap to gather',
       'Draw a loop from blank space to keep this cut',
       'Tap the film edge for all 36,840 shots',
       'Drag a strip into the cut · slide an edge to trim',
       'Double-tap open space to gather the films',
-    ][guide++ % 6],
+    ][guide++ % 8],
     4200,
   );
 }
 function size() {
+  const prior =
+    ready && items.length === 9 && items.every((o) => Number.isFinite(o.x)) ? tableState() : null;
   W = innerWidth;
   viewH = innerHeight;
   bar = viewH < 510 ? 44 : 50;
@@ -73,7 +77,7 @@ function size() {
   sh = S * 0.75 + Math.max(30, S * 0.142);
   oh = O * 0.75 + Math.max(35, O * 0.146);
   if (ready) {
-    arrange(false);
+    resizeLayout(prior);
     resetFingers();
   }
   drag = null;
@@ -399,7 +403,7 @@ function paint() {
   bridgeArt();
   order.filter((o) => !o.g.dock).forEach(draw);
   order.filter((o) => o.g.dock).forEach(draw);
-  if (drag?.mode === 'pull') {
+  if (drag?.mode === 'pull' || (drag?.mode === 'paper' && drag.o)) {
     let { x, y, o } = drag,
       k = which(x, y),
       b = k >= 0 ? split(k) : { x: x - 62, y: y - 23, w: 124, h: 46 };
@@ -434,7 +438,6 @@ function paint() {
   }
   drawPortals();
   audition();
-  penTab();
   bead();
 }
 function tick(now) {
@@ -560,10 +563,8 @@ canvas.onpointerdown = (e) => {
     inkDown(e);
     return;
   }
-  if (!drawing && !atlasOpen && !drag && penHit(x, y)) {
-    switchPaper(true);
-    return;
-  }
+
+  if (drawing && fingers.size) return;
   if (drag) {
     if (drag.mode === 'move' && !drag.o.cut) {
       const b = sources.find((o) => o !== drag.o && inside(x, y, o.g));
@@ -579,11 +580,15 @@ canvas.onpointerdown = (e) => {
   else if (enabled && ac?.state === 'suspended') ac.resume();
   canvas.setPointerCapture(e.pointerId);
   const start = (mode, extra = {}) => {
-    drag = { id: e.pointerId, x0: x, y0: y, x, y, moved: false, mode, ...extra };
+    drag = { id: e.pointerId, stamp: e.timeStamp, x0: x, y0: y, x, y, moved: false, mode, ...extra };
     msg.style.opacity = 0;
     dirty = true;
   };
   if (y >= H) {
+    if (!drawing && !atlasOpen && x >= toolsLeft()) {
+      start(x < toolsLeft() + 46 ? 'history' : 'paper', { began: e.timeStamp });
+      return;
+    }
     start('bead');
     return;
   }
@@ -630,7 +635,7 @@ canvas.onpointerdown = (e) => {
       start('bridge', band);
       return;
     }
-    ink = [{ x, y }];
+    ink = [{ x, y, t: e.timeStamp }];
     start('ink');
     return;
   }
@@ -690,6 +695,11 @@ canvas.onpointermove = (e) => {
   d.x = x;
   d.y = y;
   dirty = true;
+  if (d.mode === 'paper' && focusInk?.obj) {
+    d.o = focusInk.obj;
+    return;
+  }
+  if (d.mode === 'history' || d.mode === 'paper') return;
   if (d.mode === 'bead') {
     if (dy < -16 && !atlasOpen) {
       fold();
@@ -704,10 +714,10 @@ canvas.onpointermove = (e) => {
   }
   if (d.mode === 'credit') {
     d.mode = 'ink';
-    ink = [{ x: d.x0, y: d.y0 }];
+    ink = [{ x: d.x0, y: d.y0, t: d.stamp }];
   }
   if (d.mode === 'ink') {
-    ink.push({ x, y });
+    ink.push({ x, y, t: e.timeStamp });
     return;
   }
   if (d.mode === 'portal') {
@@ -781,6 +791,17 @@ canvas.onpointerup = (e) => {
     x = e.clientX,
     y = e.clientY;
   dirty = true;
+  if (d.mode === 'paper') {
+    if (d.moved && focusInk?.obj) {
+      const k = which(x, y);
+      if (k >= 0) pasteDrawing(focusInk, k);
+    } else switchPaper(true);
+    return;
+  }
+  if (d.mode === 'history') {
+    goBack(e.timeStamp - d.began > 480);
+    return;
+  }
   if (d.mode === 'credit') {
     window.open(d.caption.s.page, '_blank', 'noopener');
     return;
@@ -831,7 +852,7 @@ canvas.onpointerup = (e) => {
         blank = performance.now();
         nextGuide();
       }
-    } else keepInk();
+    } else tableStroke(ink);
     ink = [];
     return;
   }
@@ -903,7 +924,8 @@ canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
   if (fingers.has(e.pointerId)) return inkUp(e, true);
   if (drag?.id !== e.pointerId) return;
   let d = drag;
-  if (d.o) Object.assign(d.o, { x: d.ox, y: d.oy, from: d.from, len: d.len, run: d.run, t: d.t });
+  if (d.o && d.mode !== 'paper')
+    Object.assign(d.o, { x: d.ox, y: d.oy, from: d.from, len: d.len, run: d.run, t: d.t });
   drag = null;
   ink = [];
   stretch = null;
@@ -919,7 +941,12 @@ canvas.onwheel = (e) => {
 };
 window.onkeydown = (e) => {
   if (!ready || e.target === soundButton) return;
-  if (e.key.toLowerCase() === 'd') switchPaper(!drawing);
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !drawing && !atlasOpen) {
+    e.preventDefault();
+    goBack(e.shiftKey);
+    return;
+  }
+  if (e.key.toLowerCase() === 'd' && !atlasOpen && !drag) switchPaper(!drawing);
   if (drawing && !atlasOpen && e.key === 'Escape') {
     switchPaper(false);
     return;
@@ -957,14 +984,34 @@ async function init() {
   ready = true;
   size();
   restore();
+  const resumed = !params.has('id') && !params.has('b') && !params.has('fresh') && resumeTable();
   study(false);
   requestAnimationFrame(tick);
-  drawing = !params.has('id') && !params.has('b') && !params.has('cut');
+  drawing = params.has('draw') && !params.has('id') && !params.has('b');
   restoreInk();
   if (drawing && !forms.length) startExample();
-  if (drawing) msg.style.opacity = 0;
+  previousTable = tableState();
+  baseline = revisionOf(previousTable);
+  if (drawing || resumed) msg.style.opacity = 0;
   else nextGuide();
 }
+// Commit only once a gesture finishes. Dragging or auditioning cannot destroy an earlier cut.
+canvas.addEventListener(
+  'pointerdown',
+  () => {
+    if (ready && !drag && !drawing && !atlasOpen && items.length === 9 && !fingers.size) {
+      previousTable = tableState();
+      baseline = revisionOf(previousTable);
+    }
+  },
+  true,
+);
+canvas.addEventListener('pointerup', () => {
+  if (ready && !drag && !drawing && !atlasOpen) rememberTable();
+});
+window.addEventListener('pagehide', () => {
+  if (ready && !drag && !atlasOpen) storeTable(tableState());
+});
 init().catch((e) => {
   console.error(e);
   hint('Archive unavailable · tap to retry', 60000);
