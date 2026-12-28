@@ -27,9 +27,16 @@
     let Q8 = new Int8Array(B);
     // other collections a room asks for (opts.extra: ['odyssey']): their shots join the end of the library, their vectors are
     // carried onto the library's own 8-bit scale, so every room's search and composer see one archive
-    for (const dir of opts.extra || []) { try { const [J2, B2] = await Promise.all([get(dir + '/library.json'), get(dir + '/emb.bin', 1)]), q2 = new Int8Array(B2), k = J2.scale / J.scale, all = new Int8Array(Q8.length + q2.length);
-        all.set(Q8); for (let i = 0; i < q2.length; i++) all[Q8.length + i] = Math.max(-127, Math.min(127, Math.round(q2[i] * k))); Q8 = all;
-        J.shots = J.shots.concat(J2.shots); J.n = J.shots.length; } catch (e) { console.warn('collection', dir, e); } }
+    // Existing explicit packs keep their order. The general library uses the full Odyssey collection.
+    // Use extra: [] or libraryOnly to keep the original fixed pool.
+    const requests = opts.extra ?? (opts.libraryOnly ? [] : ['odyssey/all']);
+    const seen = new Set(J.shots.map(s=>s.id));
+    for (const dir of requests) { try { const [J2, B2] = await Promise.all([get(dir + '/library.json'), get(dir + '/emb.bin', 1)]), q2 = new Int8Array(B2), k = J2.scale / J.scale;
+        if(J2.model!==J.model || J2.dim!==J.dim || q2.length!==J2.shots.length*J.dim)throw Error('Incompatible shot index');
+        const keep=[];J2.shots.forEach((s,i)=>{if(!seen.has(s.id)){keep.push(i);seen.add(s.id)}});
+        const all = new Int8Array(Q8.length + keep.length*J.dim);
+        all.set(Q8);let j=Q8.length;for (const a of keep)for(let i=a*J.dim;i<(a+1)*J.dim;i++)all[j++]=Math.max(-127,Math.min(127,Math.round(q2[i]*k))); Q8=all;
+        J.shots = J.shots.concat(keep.map(i=>J2.shots[i])); J.n = J.shots.length; } catch (e) { console.warn('collection', dir, e); } }
     SH.data = { LIB: new S.Library(J, Q8, E.events), TX: Object.assign(T, ST.emb), K, POEMS: PO.poems, VOICE: V, starters: ST.starters, hasPoet: J.shots.some(s => s.kind === 'poet') };
     SH.ready.archive = true; tellReady();
     if (SH.isLab()) fetch('/api/embed', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texts: ['a door'] }) })

@@ -72,7 +72,7 @@ function prep(s, i) {
   s._conf = s.signs && s.signs.length ? Math.max(...s.signs.map(e => e.conf ?? 0)) : -1;
   const ar = L.aspect && L.aspect[s.id];   // what kind of film, and the shape of its picture (aspect/measure.py)
   if (ar) { s.kind = ar[0]; s.shape = ar[1]; s.box = ar[2]; s.pic = ar[3]; s.fiction = !!ar[4]; s.director = ar[5]; }
-  s._text = [s.title, s.year, s.decade ? s.decade + 's' : '', s.kind, s.shape, s.box, s.fiction ? 'fiction' : '', s.director,
+  s._text = [s.title, s.id, s._extraText, s.year, s.decade ? s.decade + 's' : '', s.kind, s.shape, s.box, s.fiction ? 'fiction' : '', s.director,
     ...(s.signs || []).map(e => (e.note || '') + ' ' + (e.flip || '')),
     ...(s.found || []).map(f => f.q), ...(s.subjects || []).map(x => x.label), s.scale, s.audio && s.audio.kind,
     ...(s.cutouts || []).map(c => c.label), ...s._any.map(n => L.S[n] ? L.S[n].name : '')]
@@ -107,12 +107,23 @@ async function loadData(silent) {
   L.S = Object.fromEntries(L.signs.map(s => [s.n, s]));
   L.sidx = Object.fromEntries(L.signs.map((s, i) => [s.n, i]));
   L.shots = d.shots;
+  // Expand the actual shot register, leaving old positions, local media and readings intact.
+  L.archive = null;
+  try {
+    const lib=await CineosisArchive.open(), known=new Set(L.shots.map(s=>s.id)), extras=[];
+    for(let k=0;k<lib.rows.length;k++){
+      const r=lib.rows[k];
+      if(!known.has(r[0])){const s=lib.asLab(k); if(s) extras.push(s)}
+    }
+    L.archive=lib;L.shots=L.shots.concat(extras);
+  }catch(err){console.warn('Full archive unavailable. Using the original Lab records.',err)}
   L.byId = new Map();
   L.shots.forEach((s, i) => { prep(s, i); L.byId.set(s.id, s); });
   // our films are collections too: every shot one of them uses (provenance.json), so a new film appears here by itself
   try { if (!PROV.d) PROV.d = await fetch('provenance.json').then(r => r.ok ? r.json() : {}); } catch (e) { PROV.d = {}; }
   const key = n => ({ 'The Odyssey': 'odyssey', 'The Republic': 'republic', 'Norse Half Moon': 'norse', 'Where You Go When You Leave': 'wygwyl' })[n] || n.toLowerCase().replace(/[^a-z]+/g, '');
   L.colls = ['cineosis', 'wygwyl', 'wargames'];
+  if(L.archive)L.colls.push('presence','odyssey-all','aspect');
   for (const [id, rows] of Object.entries((PROV.d && PROV.d.used) || {})) { const o = L.byId.get(id); if (!o) continue;
     for (const r of rows) { const k = key(r[0]); if (o._col === undefined) continue; if (!o._col.includes(k)) o._col = [...o._col, k]; if (!L.colls.includes(k)) L.colls.push(k); } }
   // re-attach live layer objects that are in the corpus
@@ -176,7 +187,7 @@ const PRED = {
   signs: s => !F.signs.size || signList(s).some(n => F.signs.has(n)),
   read: s => F.smode !== 'read' || s._read.length > 0,
   dec: s => !F.dec.size || F.dec.has(s.decade ?? -1),
-  color: s => F.color === 'all' || (F.color === 'bw' ? s.bw : !s.bw),
+  color: s => F.color === 'all' || (F.color === 'bw' ? s.bw === true : s.bw === false),
   hue: s => !F.hue || (s.hue != null && inHue(s.hue, F.hue)),
   subj: s => !F.subj.size || (s.subjects || []).some(x => F.subj.has(x.label)),
   scale: s => !F.scale.size || F.scale.has(s.scale),
@@ -266,7 +277,7 @@ function compute() {
     const only = fails === 1 ? FKEYS[fk] : null;
     if (!only || only === 'signs') for (const n of signList(s)) C.signs[n] = (C.signs[n] || 0) + 1;
     if (!only || only === 'dec') { const d = s.decade ?? -1; C.dec[d] = (C.dec[d] || 0) + 1; }
-    if (!only || only === 'color') C.color[s.bw ? 'bw' : 'col']++;
+    if (s.bw != null && (!only || only === 'color')) C.color[s.bw ? 'bw' : 'col']++;
     if (!only || only === 'hue') { if (s.hue != null) C.hue[Math.floor(s.hue / 10) % 36]++; else if (s.palette) C.grey++; }
     if (!only || only === 'subj') for (const x of s.subjects || []) C.subj[x.label] = (C.subj[x.label] || 0) + 1;
     if (!only || only === 'scale') if (s.scale) C.scale[s.scale] = (C.scale[s.scale] || 0) + 1;
@@ -418,7 +429,7 @@ const Facets = {
     $('#ptable', R).classList.toggle('sel', F.signs.size > 0);
     $$('#fxScope button', R).forEach(b => b.classList.toggle('on', b.dataset.v === F.smode));
     const cols = ['both', ...(L.colls || [])], fc = $('#fxCol', R);
-    if (fc && fc.children.length !== cols.length) fc.innerHTML = cols.map(k => `<button data-v="${k}" title="${({ both: 'every shot in the lab', cineosis: 'the Cineosis 44 corpus: searched for the 45 signs', wygwyl: 'used by Where You Go When You Leave' })[k] || 'used by our film ' + k}">${k === 'both' ? 'all' : k} <i></i></button>`).join('');
+    if (fc && fc.children.length !== cols.length) fc.innerHTML = cols.map(k => `<button data-v="${k}" title="${({ both: 'every shot in the lab', cineosis: 'the Cineosis 44 corpus: searched for the 45 signs', presence: 'Markov Presence shots', 'odyssey-all': 'Full Odyssey search collection', aspect: 'Additional Aspect records', wygwyl: 'used by Where You Go When You Leave' })[k] || 'used by our film ' + k}">${k === 'both' ? 'all' : k==='odyssey-all'?'Ody. all':k} <i></i></button>`).join('');
     $$('#fxCol button', R).forEach(b => { b.classList.toggle('on', b.dataset.v === F.col); b.querySelector('i').textContent = fmt(C.col[b.dataset.v] || 0); });
     $('#signNote', R).innerHTML = F.signs.size
       ? `${[...F.signs].map(n => chip(n)).join('')} <button class="ghost" id="clrSigns">clear</button>`
@@ -504,7 +515,7 @@ const Tip = {
     const badges = s._read.length ? `<span class="t-f">read as</span> ${s._read.map(x => chip(x)).join('')}` : machineChips(s, 2);
     this.show(`${s._live ? '<span class="livebadge">LIVE</span>' : ''}${colBadge(s)}
       <div class="t-t">${esc(s.title)}</div>
-      <div class="t-m">${s.year ?? 'undated'} · ${mmss(s.start || 0)} · ${s._dur.toFixed(1)}s${s.bw ? ' · B&amp;W' : ''}${s.scale ? ' · ' + SCALE_AB[s.scale] : ''}</div>
+      <div class="t-m">${s.year ?? 'undated'} · ${s._durationUnknown?'time unlisted':mmss(s.start || 0)+' · '+s._dur.toFixed(1)+'s'}${s.bw ? ' · B&amp;W' : ''}${s.scale ? ' · ' + SCALE_AB[s.scale] : ''}</div>
       <div class="t-b">${badges}</div>
       ${en ? `<div class="t-n">${esc(en.note)}</div>` : ''}`, e);
   },
@@ -518,6 +529,7 @@ const Tip = {
 /** which collection(s) a shot belongs to */
 function colBadge(s) {
   const c = s._col || ['cineosis'];
+  if (s._indexed) return '<span class="colbadge">'+esc(c[0].toUpperCase())+'</span>';
   return c.includes('wygwyl') ? `<span class="colbadge${c.includes('cineosis') ? ' both' : ''}" title="${c.join(' + ')}">${c.includes('cineosis') ? 'CINEOSIS + WYGWYL' : 'WYGWYL'}</span>` : '';
 }
 /** the machine's top sign(s) for an unread shot, labelled as such */
@@ -788,7 +800,7 @@ const MapMode = {
   hud() {
     const H = this.host;
     $$('#mapKind button', H).forEach(b => { const v = b.dataset.v; b.disabled = (v === 'xy' && !L.has.xy) || (v === 'hue' && !L.has.hue); b.classList.toggle('on', v === this.kind); }); H.dataset.kind = this.kind;
-    const t = { xy: 'SIMILARITY MAP · CLIP embedding, t-SNE', hue: 'FALLBACK · hue band × decade', sign: 'FALLBACK · sign × decade' }[this.kind];
+    const t = { xy: L.archive ? 'CLIP · original t-SNE + estimated neighbors' : 'SIMILARITY MAP · CLIP embedding, t-SNE', hue: 'FALLBACK · hue band × decade', sign: 'FALLBACK · sign × decade' }[this.kind];
     $('#mapTitle', H).textContent = t;
     const shown = this.P.filter(p => p.s._in).length;
     $('#mapNote', H).innerHTML = `${fmt(shown)} lit · ${fmt(this.P.length - shown)} dimmed` +
@@ -1576,6 +1588,7 @@ const Inspector = {
       <div class="ins-top">
         <button class="ghost" id="insPrev" title="previous (↑)">↑</button><button class="ghost" id="insNext" title="next (↓)">↓</button>
         <div class="ins-title" id="insTitle"></div>
+        <a id="insArchive" title="Search by this image across Cineosis" href="archive/">Find similar</a>
         <button class="ghost" id="insClose" title="close (Esc)">✕</button>
       </div>
       <div class="ins-body">
@@ -1670,6 +1683,7 @@ const Inspector = {
     $('#insMsg', R).hidden = true;
     const tok = this.tok = (this.tok || 0) + 1;
     v.pause(); v.removeAttribute('src'); v.load();
+    $('#insArchive', R).href='archive/?id='+encodeURIComponent(s.id)+'&mode=picture';
     v.poster = s.thumb; this.pendingSeek = readT(s);
     playable(s).then(url => {
       if (tok !== this.tok || this.root.hidden) return;
@@ -1677,7 +1691,7 @@ const Inspector = {
       v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
     });
     const i = this.list.indexOf(s);
-    $('#insTitle', R).innerHTML = `${s._live ? '<span class="livebadge">LIVE</span>' : ''}${colBadge(s) || '<span class="colbadge c">CINEOSIS</span>'}<b>${esc(s.title)}</b> <span>${s.year ?? 'undated'} · ${tc(s.start || 0)} – ${tc(s.end || 0)} · ${s.clip ? 'local clip' : 'remote'}</span>${this.list.length > 1 ? `<em>${i + 1} / ${fmt(this.list.length)}</em>` : ''}`;
+    $('#insTitle', R).innerHTML = `${s._live ? '<span class="livebadge">LIVE</span>' : ''}${colBadge(s) || '<span class="colbadge c">CINEOSIS</span>'}<b>${esc(s.title)}</b> <span>${s.year ?? 'undated'} · ${s._durationUnknown?'time unlisted':tc(s.start || 0)+' – '+tc(s.end || 0)} · ${s.clip ? 'local clip' : 'remote'}</span>${this.list.length > 1 ? `<em>${i + 1} / ${fmt(this.list.length)}</em>` : ''}`;
     $('#insStrip', R).style.backgroundImage = s.strip ? `url("${s.strip}")` : `url("${s.thumb}")`;
     $('#insStrip', R).classList.toggle('thumbonly', !s.strip);
     const def = s._read[0] || s._found[0] || '1';
@@ -2855,7 +2869,7 @@ const Shell = {
     $('#search').addEventListener('submit', e => { e.preventDefault(); if (this.scope === 'archive') Live.search(q.value); });
     $('.scope').addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.scope === 'archive' && !L.server) { this.qstat(STATIC_NOTE, 'warn'); toast(STATIC_NOTE, 4200); return; }
+      if (b.dataset.scope === 'archive' && !L.server) { location.href = 'archive/' + (q.value.trim() ? '?q='+encodeURIComponent(q.value.trim()) : ''); return; }
       this.scope = b.dataset.scope;
       $$('.scope button').forEach(x => x.classList.toggle('on', x === b));
       q.placeholder = this.scope === 'corpus' ? 'search titles, readings, queries, subjects · #Dm · 1940s' : 'describe a shot, press Enter to search the whole archive';
@@ -2907,11 +2921,12 @@ const Shell = {
   },
   badge() {
     const b = $('#srvBadge'); if (!b) return;
-    b.innerHTML = L.server ? '<b>local</b><span> server</span>' : '<b>static</b><span> · archive search needs local server</span>';
-    b.title = L.server ? 'server.py is running: archive search and saving to assignments.json are on' : STATIC_NOTE;
+    b.innerHTML = L.server ? '<b>local</b><span> server</span>' : (L.archive ? '<b>indexed</b>' : '<b>base only</b>');
+    b.title = L.server ? 'server.py is running: archive search and saving to assignments.json are on' : (L.archive ? fmt(L.shots.length)+' shots · indexed on this device' : 'The extended catalog could not load. Reload to retry.');
     const ar = $('.scope [data-scope="archive"]');
     ar.title = 'switch to archive, type, press Enter: the whole archive is searched';
-    $('.scope').hidden = !L.server;
+    $('.scope').hidden = false;
+    if(!L.server)ar.title='Search the full archive by record, picture or motion';
     if (!L.server && this.scope === 'archive') { this.scope = 'corpus'; $$('.scope button').forEach(x => x.classList.toggle('on', x.dataset.scope === 'corpus')); }
   },
   updateCount() {
@@ -2971,7 +2986,7 @@ const Shell = {
         <dt>Montage <kbd>7</kbd></dt><dd>Recipes for signs that need two or more shots (mark → demark, sheets of the past, forking paths…). Click × to drop a shot or ⇄ to swap it, then “→ CUT” to send the recipe to the editor; montages sent back appear under Edits.</dd>
         <dt>WYGWYL <kbd>8</kbd></dt><dd>The WYGWYL Forage Suite, a 24-minute film in 88 beats. Click the ribbon to jump to a beat; <kbd>space</kbd> plays, <kbd>←</kbd><kbd>→</kbd> steps beats, <kbd>[</kbd> <kbd>]</kbd> changes cut, <kbd>G</kbd> shows the cuts side by side. “Open WYGWYL page ↗” opens the film’s own page.</dd>
         <dt>Inspector</dt><dd>Click any shot. <kbd>space</kbd> plays, <kbd>,</kbd> <kbd>.</kbd> step one frame, <kbd>A</kbd> <kbd>B</kbd> set in/out, <kbd>M</kbd> jumps to the matched frame; pick a sign and click “save sub-shot” to record your reading.</dd>
-        ${L.server ? `<dt>Archive search</dt><dd>Click <i>archive</i> beside the search box, type, press Enter: results from the whole archive appear as a LIVE layer above the shots. Click “clear” on that bar to remove it.</dd>` : ''}
+        ${L.server ? `<dt>Archive search</dt><dd>Click <i>archive</i> beside the search box, type, press Enter: results from the whole archive appear as a LIVE layer above the shots. Click “clear” on that bar to remove it.</dd>` : '<dt>Archive</dt><dd>Search the full index by record, picture or motion. Use Find similar in the inspector to take the current shot with you.</dd>'}
       </dl>
       <h3>Your sub-shots</h3>
       <p class="about-p">${L.server ? 'Running on the local server: “save sub-shot” appends to lab/assignments.json.' : 'Static copy (no server): “save sub-shot” keeps rows in this browser only. Archive search needs the local server — clone the repo and run <code>python3 lab/server.py</code>.'}
@@ -3036,7 +3051,9 @@ const Shell = {
   const h = sp.get('view') || location.hash.slice(1);
   const m = ({ wygwyl: 'wyg' })[h] || h;
   Shell.setMode(MODES[m] ? m : 'wall');
-  if (!Guide.seen()) Guide.show();
+  const deep = L.byId.get(sp.get('shot'));
+  if (deep) Inspector.open(deep, viewList());
+  else if (!Guide.seen()) Guide.show();
   // facet panel slides: re-layout grids once the transition ends
   $('#facets').addEventListener('transitionend', () => { Wall.resize(); Strata.resize(); Facets.drawHue(); });
 })();

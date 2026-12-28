@@ -543,12 +543,15 @@ function info(sources){
   add('p','Scores measure visual agreement. A negative value indicates opposing movement or timing. Form uses absolute correlation. Open Evidence for all nine contributions.')
   add('p','The three films use newly synthesized mechanical Foley. Replacements play muted. Edits remain here until reload. Save your edit list to retain sources and exact timing.')
   add('a','Motion wall').href='../motion/#wall'
+  add('p','');add('a','36,840 shots · Cineosis Archive').href='../../archive/'
+  add('p','');add('a','ICARO Match').href='../../match/'
   add('p','');add('a','Method & checks').href='method.html'
  }else{
   let [a,b]=pair(),w=b.why
   for(let [i,e] of [a,b].entries()){
    let r=meta(e)
    add('h3',(i?'In · ':'Out · ')+r.title)
+   if(r.id){add('a','Search this second').href='../../archive/?mode=motion&id='+r.id+'&t='+e.t;add('p','');add('a','ICARO Match').href='../../match/?id='+r.id}
    add('p',[r.credit,r.year].filter(Boolean).join(' · ')||'Credit unavailable')
    add('pre','Clip '+(e.t/6).toFixed(3)+' – '+((e.t+e.d)/6).toFixed(3)+' s\nArchive start '+(r.origin+e.t/6).toFixed(3)+' s\nSpeed by third '+w.energy[i].map(x=>x.toFixed(2)).join(' / '))
    for(let [title,url] of [['Record',r.link],['Clip',r.url+'#t='+e.t/6],['Rights',r.rights]])if(/^https?:/.test(url||'')){let el=add('a',title);el.href=url;el.target='_blank';el.rel='noopener'}
