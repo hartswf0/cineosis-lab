@@ -78,18 +78,14 @@ if __name__=='__main__':
     BAD=set(json.load(open('pairs_bad.json'))) if os.path.exists('pairs_bad.json') else set();bys={}
     for o in PR.load():
         if o['i'] not in BAD:bys.setdefault((o['i'],o['t']),[]).append(o)
-    import outline as OL
-    PO=[];LN=pickle.load(open('outline.pkl','rb'));JB={(i,t):p for i,t,p in json.load(open('outline_jobs.json'))};ID={r[0]:n for n,r in enumerate(keep)};PF={(f[0],f[2],json.dumps(f[7])):f for f in json.load(open('pairs_first.json'))};OB={tuple(x) for x in json.load(open('outline_bad.json'))} if os.path.exists('outline_bad.json') else set()
-    for (i,t),o in LN.items():
-        for p,q in zip(JB[i,t][:1],o):
-            f=PF[ID[i],t,json.dumps(p)]
-            if q and q['L'] and i not in BAD and (i,round(t,3)) not in OB:PO.append([f[0],f[1],t,*f[3:7],[l+l[:1] for l in q['L']]])
-    TO=pickle.load(open('tout.pkl','rb')) if os.path.exists('tout.pkl') else {};FD=pickle.load(open('facing.pkl','rb')) if os.path.exists('facing.pkl') else {};TP=pickle.load(open('things_pick.pkl','rb')) if os.path.exists('things_pick.pkl') else [];TJ=[]
-    for k in TP:
-        i,t,b=k;v=FD[k];q=TO.get(k)
-        if i not in ID or not q or q[1]<.55:continue
-        n=ID[i];j=[j for j,(x,_) in enumerate(keep[n][1]) if abs(x-t)<.002]
-        if j:TJ.append([n,j[0],t,b[0].lower(),round(v[5]),round(v[6]),0,round(min(v[3],v[7]),2),round(b[5],2),[l+l[:1] for l in q[0]]])
+    PO=[];ID={r[0]:n for n,r in enumerate(keep)};PF={(f[0],f[2],json.dumps(f[7])):f for f in json.load(open('pairs_first.json'))}
+    for i,t,p,L,u in json.load(open('pairs_cut.json')):f=PF[ID[i],t,json.dumps(p)];PO.append([f[0],f[1],t,*f[3:7],[l+l[:1] for l in L],u])
+    FD=pickle.load(open('facing.pkl','rb'));TJ=[];TC={(i,t):(L,u) for i,t,L,u in json.load(open('things_cut.json'))}
+    for k in pickle.load(open('things_pick.pkl','rb')):
+        i,t,b=k;v=FD[k]
+        if i not in ID or (i,t) not in TC:continue
+        n=ID[i];j=[j for j,(x,_) in enumerate(keep[n][1]) if abs(x-t)<.002];L,u=TC[i,t]
+        if j:TJ.append([n,j[0],t,b[0].lower(),round(v[5]),round(v[6]),0,round(min(v[3],v[7]),2),round(b[5],2),[l+l[:1] for l in L],u])
     json.dump(TJ,open('site/things.json','w'),separators=(',',':'));print(len(TJ),'things')
     json.dump(PO,open('site/pairs.json','w'),separators=(',',':'));print(len(PO),'pairs')
     raw=open('raw.bin','wb');RJ=[];TB=open('tone.bin','wb')

@@ -54,7 +54,7 @@ function together() {
   for (const f of pairs) { const e = Math.min(Math.hypot(x - f.x, y - f.y), Math.hypot(x - f.x, y + f.y) + .1), s = -e + near * (.55 * f.v + .5 * f.s) + (1 - near) * .4 * f.s, o = best.get(f.n); if (!o || s > o.s) best.set(f.n, { ...f, s, d: e, pair: true }); }
   found = [...best.values()]; moved = []; waiting = new Set(); draw();
 }
-function walk(w) { document.body.classList.toggle('faces', w === 'head'); way = w; document.querySelectorAll('#ways button').forEach(b => b.setAttribute('aria-pressed', b.dataset.w === w)); pad.setAttribute('aria-label', w === 'head' ? 'Turn this head' : w === 'love' ? 'Move these two heads together or apart' : 'Draw a line here'); }
+function walk(w) { document.body.classList.toggle('faces', w === 'head'); document.body.classList.toggle('masks', w === 'head' || w === 'love'); way = w; document.querySelectorAll('#ways button').forEach(b => b.setAttribute('aria-pressed', b.dataset.w === w)); pad.setAttribute('aria-label', w === 'head' ? 'Turn this head' : w === 'love' ? 'Move these two heads together or apart' : 'Draw a line here'); }
 
 /* ---- what was found ---- */
 let shownKeys = '', settled = false, timer = 0; const tiles = new Map();
@@ -97,6 +97,25 @@ function tile(h, k) {
   b.append(im, g); if (h.n >= MINE) { const y = document.createElement('i'); y.textContent = 'Yours'; b.append(y); } b.onclick = () => enter(h); return b;
 }
 
+/* ---- #check: every outline, least certain first; tap the wrong ones, copy the list ---- */
+async function faces() {
+  if (!face) face = Promise.all([get('head.json'), get('heads.json'), get('moods.json'), get('pairs.json'), get('things.json'), set]); const [m, f, x, p, th] = await face; if (!model) { model = m; moods = x; moodRow(); }
+  if (!heads.length) heads = f.map(q => ({ n: q[0], j: q[1], f: q[2], t: q[3], x: q[4], y: q[5], h: q[6], z: q[7], R: [q.slice(8, 11), q.slice(11, 14), q.slice(14, 17)], c: q.slice(17, 25) }));
+  if (!pairs.length) pairs = p.map((q, i) => ({ n: q[0], j: q[1], f: i, t: q[2], x: q[3], y: q[4], v: q[5], s: q[6], k: q[7], sure: q[8] }));
+  if (!things.length) things = th.map((q, i) => { const g = Math.PI / 180; return { n: q[0], j: q[1], f: i, t: q[2], what: q[3], c: q[7], h: q[8], k: q[9], sure: q[10], R: mul(turnZ(q[6] * g), mul(turnX(q[5] * g), turnY(-q[4] * g))) }; });
+}
+$('#chk').onclick = check;
+async function check() {
+  await faces(); while (!shots.length || !pics.length) await new Promise(r => setTimeout(r, 60)); const v = document.createElement('div'), bar = document.createElement('p'), g = document.createElement('div'); v.id = 'check'; v.append(bar, g); document.body.append(v);
+  let kind = 'Love', marks; try { marks = new Set(JSON.parse(localStorage.getItem('wrong') || '[]')); } catch { marks = new Set(); }
+  const key = h => (h.pair ? 'love' : 'thing') + ' ' + h.n + '@' + h.t, btn = (t, f, on) => { const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-pressed', on); b.onclick = f; return b; };
+  const head = () => { const say = document.createElement('span'), back = document.createElement('a'); back.href = '#'; back.textContent = 'Back'; back.onclick = e => { e.preventDefault(); v.remove(); history.replaceState(null, '', '#'); };
+    say.textContent = marks.size ? marks.size + ' marked wrong' : 'Least certain first. Tap any that are wrong.';
+    bar.replaceChildren(btn('Love', () => { kind = 'Love'; many = 48; v.scrollTop = 0; fill(); }, kind === 'Love'), btn('Things', () => { kind = 'Things'; many = 48; v.scrollTop = 0; fill(); }, kind === 'Things'), btn('Copy marks', async e => { const t = [...marks].join('\n'), b = e.currentTarget; try { await navigator.clipboard.writeText(t); b.textContent = 'Copied'; } catch { say.textContent = t; } }, false), say, back); };
+  let many = 48; const fill = () => { head(); const L = (kind === 'Love' ? pairs.map(h => ({ ...h, pair: true })) : things.map(h => ({ ...h, thing: true }))).sort((a, b) => (a.sure < 0 ? .9 : a.sure) - (b.sure < 0 ? .9 : b.sure));
+    g.replaceChildren(...L.slice(0, many).map(h => { const b = tile(h, ''), i = document.createElement('i'); i.textContent = h.sure < 0 ? 'By hand' : Math.round(h.sure * 100) + '%'; b.append(i); b.setAttribute('aria-pressed', marks.has(key(h))); b.onclick = () => { const k = key(h); marks.has(k) ? marks.delete(k) : marks.add(k); b.setAttribute('aria-pressed', marks.has(k)); try { localStorage.setItem('wrong', JSON.stringify([...marks])); } catch { /* kept for this visit only */ } head(); }; return b; })); if (L.length > many) { const m = btn('More, ' + (L.length - many) + ' left', () => { many += 96; fill(); }, false); m.className = 'more'; g.append(m); } };
+  fill();
+}
 /* ---- your own pictures and films: read here, kept on this device, never sent anywhere ---- */
 const MINE = 1e6, mine = []; let ready; const set = new Promise(r => ready = r);
 const read = (g, w) => new Promise(r => { jobs.set(++job, r); crew[job % crew.length].w.postMessage({ job, read: g, w }); });
@@ -204,10 +223,7 @@ document.querySelectorAll('#ways button').forEach(b => b.onclick = async () => {
   if (w === 'draw') { if (ask && ask.kind !== 'line') { ask = null; asked++; found = []; moved = []; waiting = new Set(); wall.replaceChildren(); shownKeys = ''; note.textContent = 'Draw any line.'; } sizePad(); return; }
   document.body.classList.add('asked'); note.textContent = ''; requestAnimationFrame(sizePad);
   try {
-    if (!face) face = Promise.all([get('head.json'), get('heads.json'), get('moods.json'), get('pairs.json'), get('things.json'), set]); const [m, f, x, p, th] = await face; if (!model) { model = m; moods = x; moodRow(); }
-    if (!heads.length) heads = f.map(q => ({ n: q[0], j: q[1], f: q[2], t: q[3], x: q[4], y: q[5], h: q[6], z: q[7], R: [q.slice(8, 11), q.slice(11, 14), q.slice(14, 17)], c: q.slice(17, 25) }));
-    if (!pairs.length) pairs = p.map((q, i) => ({ n: q[0], j: q[1], f: i, t: q[2], x: q[3], y: q[4], v: q[5], s: q[6], k: q[7] }));
-    if (!things.length) things = th.map((q, i) => { const g = Math.PI / 180; return { n: q[0], j: q[1], f: i, t: q[2], what: q[3], c: q[7], h: q[8], k: q[9], R: mul(turnZ(q[6] * g), mul(turnX(q[5] * g), turnY(-q[4] * g))) }; });
+    await faces();
     if (way === 'head') { sizePad(); turned(); } else if (way === 'love') { sizePad(); together(); }
   } catch (_) { face = null; note.textContent = 'That did not load. Please try again.'; }
 });
@@ -220,6 +236,7 @@ async function begin() {
   while (u < 1 && !touched) { u = Math.min(1, (performance.now() - t0) / 1500); const a = -1.9 + u * 6.28; pts.push({ x: w / 2 + r * Math.cos(a), y: h / 2 + r * Math.sin(a), t: performance.now() }); ink = pts; padDraw(); await new Promise(q => requestAnimationFrame(q)); }
   if (touched) return; ink = null; seek(pts);
 }
+if (location.hash === '#check') check(); addEventListener('hashchange', () => { if (location.hash === '#check' && !$('#check')) check(); });
 load().catch(() => { note.textContent = 'The film did not load. Please open this again.'; }); begin();
 if (location.hash === '#test') window.__t = { get state() { return { note: note.textContent, tiles: wall.children.length, here, left: waiting.size, way, heads: heads.length, pairs: pairs.length, things: things.length, two, mood, mine: mine.length, books: books.size, names: [...wall.children].slice(0, 6).map(b => b.getAttribute('aria-label') + (b.className ? ' ~' + b.className.trim() : '')) }; } };
 }

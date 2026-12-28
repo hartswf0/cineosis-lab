@@ -9,7 +9,9 @@ Four ways to ask 2,585 shots from 1,016 films a question without words.
 
 How a thing gets its facing: found with D-FINE (`make/things.py`), read with Orient-Anything on the crop and on its mirror image, which must give the mirrored answer (`make/facing.py`), then the ones that were plainly right were picked by eye (`make/csh.py`). Its arrow is turned into the same 3 x 3 turn the heads use, so one number compares a horse with a face. Outlines are SlimSAM (`make/tout.py`), a few by colour (`make/tgrab.py`).
 
-Models: Orient-Anything (CC BY 4.0, Zehan Wang and others), D-FINE, SlimSAM, RTMO, MediaPipe (Apache 2.0).
+How the outlines are cut and checked: SAM 2.1 large is asked four ways for each person or thing (box, points on them, points *not* on them, in different mixes: `make/recut.py`), and keeps the answer the others agree with most. How far the four agree is stored as the last number of each row (-1: asked by hand, `make/hand.py`). Then every one was looked at. Of 212 pairs, 31 looked wrong: 25 of the 53 that agreed under .95 and 6 of the 159 above it. So agreement says where to look first, not what is right. **Check the outlines** (or `#check`) shows them all, least certain first; tap the wrong ones and copy the list. This replaces the SlimSAM outlines.
+
+Models: SAM 2.1 (Apache 2.0, Meta), Orient-Anything (CC BY 4.0, Zehan Wang and others), D-FINE, SlimSAM, RTMO, MediaPipe (Apache 2.0).
 
 `a/`: edges, tones and movements for 7,229 stills. `s/`: small pictures, end to end; `pics.json` says where each lies.
 
