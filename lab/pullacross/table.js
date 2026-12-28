@@ -695,6 +695,13 @@ canvas.onpointermove = (e) => {
   if (d.mode === 'move') {
     o.x = clamp(d.ox + dx, 8, W - 8);
     o.y = clamp(d.oy + dy, 8, H - 8);
+    // A thumb rarely catches the exact middle of a moving image. Let
+    // contact with the bezel dock it regardless of the initial grab offset.
+    const edge = port ? y : x;
+    if (edge < 19 || edge > T - 19) {
+      if (port) o.y = edge < 19 ? 9 : H - 9;
+      else o.x = edge < 19 ? 9 : W - 9;
+    }
     let diff = x - d.last;
     if (Math.abs(diff) > 32) {
       if (d.dir && d.dir !== Math.sign(diff)) d.turns++;
