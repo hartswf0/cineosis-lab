@@ -1,0 +1,7 @@
+const C=require('./site/core.js'),S=JSON.parse(require('fs').readFileSync('site/shots.json'));const W=390,H=780;
+const g=(f,ms=1600)=>{const r=[];for(let i=0;i<=60;i++){const t=i/60,[x,y]=f(t);r.push({x:x*W,y:y*H,t:t*ms})}return C.even(r)};const e=t=>t*t*(3-2*t);
+const G={};[['right',1,0],['left',-1,0],['down',0,1],['up',0,-1],['down-right',.8,.6],['up-right',.8,-.6],['down-left',-.8,.6],['up-left',-.8,-.6]].forEach(([n,a,b])=>G[n]=g(t=>[.5+.35*a*(2*e(t)-1),.5+.18*b*(2*e(t)-1)]));
+G['rise,hang,drop']=g(t=>[.5+.05*t,.6-.25*Math.sin(Math.PI*Math.pow(t,.8))],2200);G['down,back up']=g(t=>[.5,.4+.25*Math.sin(Math.PI*t)],2000);G['right,back left']=g(t=>[.25+.5*Math.sin(Math.PI*t),.5],2000);G['left,back right']=g(t=>[.75-.5*Math.sin(Math.PI*t),.5],2000);
+G['hook']=g(t=>t<.6?[.3+.6*t,.5]:[.66,.5+.4*(t-.6)]);G['circle']=g(t=>[.5+.3*Math.cos(6.28*t),.5+.15*Math.sin(6.28*t)],2400);G['arc over']=g(t=>[.5-.3*Math.cos(3.14*t),.55-.15*Math.sin(3.14*t)]);G['still, then right']=g(t=>[.2+.6*Math.max(0,(t-.5)*2),.5+.02*t],2400);G['fast right, stop']=g(t=>[.2+.6*Math.min(1,t*2.5),.5-.02*t],2400);G['zigzag']=g(t=>[.2+.6*t,.5+.08*Math.sin(t*19)],2400);G['spiral']=g(t=>[.5+.35*t*Math.cos(14*t),.5+.17*t*Math.sin(14*t)],3000);
+C.lim(9);const out={};for(const k in G){const a=C.answer(S,G[k],W,H,new Set(),6);out[k]={pts:G[k].pts,a:a.map(z=>({id:z.s.id,d:z.d,f:z.f}))};console.log(k.padEnd(18),a.map(z=>z.s.id+':'+z.d.toFixed(2)).join('  '))}
+require('fs').writeFileSync('try.json',JSON.stringify(out));
