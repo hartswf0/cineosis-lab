@@ -1,0 +1,8 @@
+const P=(n,f)=>Array.from({length:n},(_,i)=>f(i/(n-1)));const poly=(...v)=>v;const tau=2*Math.PI;
+module.exports={circle:P(60,t=>[Math.cos(t*tau),Math.sin(t*tau)]),arch:P(40,t=>[-Math.cos(t*Math.PI),-1.1*Math.sin(t*Math.PI)]),S:P(50,t=>[.45*Math.sin(t*tau),t*2]),spiral:P(90,t=>[(.15+t)*Math.cos(t*2.3*tau),(.15+t)*Math.sin(t*2.3*tau)]),
+star:Array.from({length:11},(_,i)=>{const r=i%2?.42:1,a=-Math.PI/2+i*Math.PI/5;return[r*Math.cos(a),r*Math.sin(a)]}),triangle:poly([0,-1],[.9,.7],[-.9,.7],[0,-1]),zigzag:poly([0,0],[.5,.8],[1,0],[1.5,.8],[2,0]),heart:P(70,t=>{const a=t*tau;return[16*Math.sin(a)**3,-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))]}),
+house:poly([0,1],[0,0],[.5,-.5],[1,0],[1,1],[0,1]),bottle:poly([.35,0],[.35,.6],[0,1],[0,2.4],[1,2.4],[1,1],[.65,.6],[.65,0]),headshoulders:P(60,t=>t<.25?[-1.5+t*4*1,1.5-t*4*.55]:t>.75?[.5+(t-.75)*4*1,.95+(t-.75)*4*.55]:(()=>{const a=Math.PI*.8+(t-.25)*2*Math.PI*1.4;return[.72*Math.cos(a),.35+.95*Math.sin(a)]})()),diagonal:poly([0,1.3],[1,0]),
+wobble:P(80,t=>{const a=.4+t*tau*.96,r=1+.06*Math.sin(3*a+1)+.05*Math.sin(5*a);return[1.05*r*Math.cos(a),.95*r*Math.sin(a)+.05*t]}),
+hand:poly([0,2],[0,1],[-.2,.6],[0,.5],[.15,.8],[.2,0],[.38,0],[.42,.7],[.5,-.15],[.66,-.15],[.66,.7],[.8,0],[.95,.05],[.9,.8],[1.05,.35],[1.18,.4],[1.05,1.2],[.95,2]),
+tree:P(60,t=>t<.2?[-.12,1.6-t*3]:t>.8?[.12,1+(t-.8)*3]:(()=>{const a=Math.PI*.6+(t-.2)/.6*Math.PI*1.8;return[.8*Math.cos(a),.2+.8*Math.sin(a)]})()),
+wave:P(60,t=>[t*3,.3*Math.sin(t*3*tau)])};

@@ -1,0 +1,4 @@
+const fs=require('fs'),F=require('./site/find.js'),H=require('./shapes.js');const J=JSON.parse(fs.readFileSync('raw.json')),B=fs.readFileSync('raw.bin');let o=0;let t0=Date.now();
+const fr=J.map((j,i)=>{const n=60*j[3],c=new Uint8Array(B.subarray(o,o+n));o+=n;return{i,shot:j[0],w:j[3],cells:c,wide:F.spread(c,j[3])}});console.log('prep',Date.now()-t0);const out={};
+for(const k of(process.argv[2]?process.argv[2].split(','):Object.keys(H))){t0=Date.now();const q=F.prepare(H[k]);let r=[];for(const f of fr){const b=F.look(f,q.T,.3);if(b)r.push({...b,i:f.i,shot:f.shot})}r.sort((a,b)=>b.s-a.s);const seen=new Set();r=r.filter(x=>!seen.has(x.shot)&&seen.add(x.shot));console.log(k,Date.now()-t0,'ms',r.length,r.slice(0,24).filter((_,i)=>i%4==0).map(x=>x.s.toFixed(2)).join(' '));out[k]={u:q.u.p,r:r.slice(0,40)}}
+fs.writeFileSync('res.json',JSON.stringify(out))
