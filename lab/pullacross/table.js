@@ -72,7 +72,10 @@ function size() {
   ow = O;
   sh = S * 0.75 + Math.max(30, S * 0.142);
   oh = O * 0.75 + Math.max(35, O * 0.146);
-  if (ready) arrange(false);
+  if (ready) {
+    arrange(false);
+    resetFingers();
+  }
   drag = null;
   dirty = true;
 }
@@ -384,6 +387,11 @@ function paint() {
     bead();
     return;
   }
+  if (drawing) {
+    paintPaper();
+    bead();
+    return;
+  }
   for (let o of items) geom(o);
   gridDraw();
   ctx.drawImage(grid, 0, 0, W, H);
@@ -426,6 +434,7 @@ function paint() {
   }
   drawPortals();
   audition();
+  penTab();
   bead();
 }
 function tick(now) {
@@ -437,6 +446,11 @@ function tick(now) {
       paint();
       dirty = false;
     }
+    requestAnimationFrame(tick);
+    return;
+  }
+  if (drawing) {
+    inkTick(now, dt);
     requestAnimationFrame(tick);
     return;
   }
@@ -539,6 +553,17 @@ canvas.onpointerdown = (e) => {
   if (!ready || e.button !== 0) return;
   const x = e.clientX,
     y = e.clientY;
+  if (drawing && !atlasOpen && !drag && y < H) {
+    if (!asked) enable();
+    else if (enabled && ac?.state === 'suspended') ac.resume();
+    canvas.setPointerCapture(e.pointerId);
+    inkDown(e);
+    return;
+  }
+  if (!drawing && !atlasOpen && !drag && penHit(x, y)) {
+    switchPaper(true);
+    return;
+  }
   if (drag) {
     if (drag.mode === 'move' && !drag.o.cut) {
       const b = sources.find((o) => o !== drag.o && inside(x, y, o.g));
@@ -650,6 +675,7 @@ canvas.onpointerdown = (e) => {
   dirty = true;
 };
 canvas.onpointermove = (e) => {
+  if (fingers.has(e.pointerId)) return inkMove(e);
   let d = drag;
   if (!d || d.id !== e.pointerId) return;
   let x = e.clientX,
@@ -747,6 +773,7 @@ canvas.onpointermove = (e) => {
   }
 };
 canvas.onpointerup = (e) => {
+  if (fingers.has(e.pointerId)) return inkUp(e);
   let d = drag;
   if (!d || d.id !== e.pointerId) return;
   drag = null;
@@ -764,8 +791,11 @@ canvas.onpointerup = (e) => {
   }
   if (d.mode === 'opening') return;
   if (d.mode === 'sheet') {
-    if (!d.moved) chooseTile(d);
-    else if (!d.scroll && y - d.y0 > 65) fold();
+    if (!d.moved) {
+      const pick = group >= 0 && d.tile;
+      chooseTile(d);
+      if (pick && drawing) switchPaper(false);
+    } else if (!d.scroll && y - d.y0 > 65) fold();
     return;
   }
   if (d.mode === 'portal') {
@@ -870,6 +900,7 @@ canvas.onpointerup = (e) => {
   } else if (d.mode === 'move' && o.g.dock) hint('Tap to play or pause. Pull inward to reopen.');
 };
 canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
+  if (fingers.has(e.pointerId)) return inkUp(e, true);
   if (drag?.id !== e.pointerId) return;
   let d = drag;
   if (d.o) Object.assign(d.o, { x: d.ox, y: d.oy, from: d.from, len: d.len, run: d.run, t: d.t });
@@ -888,6 +919,11 @@ canvas.onwheel = (e) => {
 };
 window.onkeydown = (e) => {
   if (!ready || e.target === soundButton) return;
+  if (e.key.toLowerCase() === 'd') switchPaper(!drawing);
+  if (drawing && !atlasOpen && e.key === 'Escape') {
+    switchPaper(false);
+    return;
+  }
   if (e.code === 'Space') {
     e.preventDefault();
     cut.run = !cut.run;
@@ -923,7 +959,11 @@ async function init() {
   restore();
   study(false);
   requestAnimationFrame(tick);
-  nextGuide();
+  drawing = !params.has('id') && !params.has('b') && !params.has('cut');
+  restoreInk();
+  if (drawing && !forms.length) startExample();
+  if (drawing) msg.style.opacity = 0;
+  else nextGuide();
 }
 init().catch((e) => {
   console.error(e);

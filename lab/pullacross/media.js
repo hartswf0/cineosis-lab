@@ -42,12 +42,25 @@ async function catalogStart() {
     rows.some((r, i) => shot(catalog.byMatch[i]).id !== r.id)
   )
     throw Error('Archive revision mismatch');
-  worker = new Worker('motion.js');
-  worker.onmessage = motionResult;
+  worker = new Worker('motion.js?v=ink1');
+  worker.onmessage = (e) => (e.data.inkId != null ? receiveInk(e.data) : motionResult(e));
   worker.onerror = () => hint('Motion search unavailable. Tap the strip for pictures.');
   worker.postMessage({
     raw: tracks.raw,
-    entries: Array.from(tracks.lookup, ([k, t]) => [k, t.off, t.len, family(k), t.sha]),
+    scale: tracks.meta.scale,
+    floor: tracks.meta.floor,
+    entries: Array.from(tracks.lookup, ([k, t]) => {
+      const r = rows[shot(k).match];
+      return [
+        k,
+        t.off,
+        t.len,
+        family(k),
+        t.sha,
+        r ? (r.f[0] / r.fps - 0.05) * 6 - t.origin : Infinity,
+        r ? ((r.f[35] + 1) / r.fps - 0.95) * 6 - t.origin : -1,
+      ];
+    }),
   });
   data(p + 'near.bin', true)
     .then((b) => {
@@ -517,8 +530,8 @@ async function enable() {
 function toggleSound() {
   if (!enabled) {
     enable();
-    if (!cut.run) cut.run = true;
-    hint('Sound follows the cut · Source or Foley');
+    if (!drawing && !cut.run) cut.run = true;
+    hint(drawing ? 'Sound follows the active shape' : 'Sound follows the cut · Source or Foley');
   } else {
     stopVoice();
     enabled = false;
@@ -571,15 +584,25 @@ function samples(o) {
 function syncAudio() {
   let portal =
     drag?.mode === 'portal' && !drag.moved && performance.now() - drag.began > 210 ? drag.portal : null;
-  let audible = portal?.pair
-    ? portal.pair.map((o, i) => ({ ...o, from: portal.ref[i].from, len: portal.ref[i].len }))
-    : parts;
-  if (!enabled || !ac || (!cut.run && !portal) || document.hidden || audible.some((o) => o.loading)) {
+  let audible = drawing
+    ? inkAudio()
+    : portal?.pair
+      ? portal.pair.map((o, i) => ({ ...o, from: portal.ref[i].from, len: portal.ref[i].len }))
+      : parts;
+  if (
+    !enabled ||
+    !ac ||
+    (!drawing && !cut.run && !portal) ||
+    !audible.length ||
+    document.hidden ||
+    audible.some((o) => o.loading)
+  ) {
     if (voice) stopVoice();
     return;
   }
   const key =
-    (portal ? 'hold' : 'loop') + audible.map((o) => o.key + ':' + o.from + ':' + o.len + kind(o)).join('|');
+    (drawing ? 'ink' : portal ? 'hold' : 'loop') +
+    audible.map((o) => o.key + ':' + o.from + ':' + o.len + kind(o)).join('|');
   if (key === sig && voice) return;
   stopVoice();
   const buf = ac.createBuffer(1, audible.reduce((n, o) => n + o.len, 0) * 2000, 24000),
@@ -597,7 +620,7 @@ function syncAudio() {
   node.loop = true;
   node.connect(env).connect(master);
   clock = ac.currentTime;
-  clockFrame = portal ? 0 : cut.t % (parts[0].len + parts[1].len);
+  clockFrame = drawing || portal ? 0 : cut.t % (parts[0].len + parts[1].len);
   node.start(clock, clockFrame / 12);
   sig = key;
   voice = { node, env };
