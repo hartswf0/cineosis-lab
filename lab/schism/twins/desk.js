@@ -2,12 +2,12 @@
 const $=s=>document.getElementById(s),film=$('film'),L=$('left'),R=$('right'),other=$('override')
 const set=(id,v)=>$(id).textContent=v,show=(id,v)=>$(id).hidden=!v
 const clamp=(v,l=0,h=1)=>Math.min(h,Math.max(l,v)),pad=n=>String(n).padStart(2,'0')
-const names=['Flow','Form','Pulse'],layers=['Flow','Heat','Drift','Clean']
+const names=['Flow','Form','Pulse'],layers=['Flow','Heat','Drift','Clean','Track']
 let db,base,edits,mode=0,seq=[],starts=[],duration=0,active=0,playing=false,sound=false,overlay=false
-let reviewing=false,j=1,option=0,results=[],sync=true,running=false,layer=0,focus=0
+let reviewing=false,j=1,option=0,results=[],sync=true,running=false,layer=4,focus=0,wide=false
 let explorer=null,anchor=null,worker,ready=false,total=0,req=0,ticket=0,history=[],resume=false,pausedAt=0
 let span=0,phase=0,pending=false
-const meta=e=>db.clips[e.i],segment=e=>e.d/6, media=e=>e.custom?meta(e).url:mode+'.mp4'
+const meta=e=>db.clips[e.i],segment=e=>e.d/6, media=e=>e.custom?meta(e).url:mode+'.mp4?v=4'
 const stamp=e=>e.custom?e.t/6:e.at
 const current=()=>seq[active]?.custom?other:film
 const same=(a,b)=>a.i===b.i&&a.t===b.t&&a.d===b.d
@@ -15,7 +15,7 @@ function status(){
  set('status',ready?db.clips.length.toLocaleString('en-US')+' clips · '+total.toLocaleString('en-US')+' events':ready===false?'Indexing motion…':'Search offline · retry')
 }
 function initWorker(){
- ready=false;status();worker?.terminate();worker=new Worker('search.js?v=2')
+ ready=false;status();worker?.terminate();worker=new Worker('search.js?v=4')
  worker.onerror=fail
  worker.onmessage=({data:d})=>{
   if(d.type==='error')return fail()
@@ -74,6 +74,7 @@ function search(){
  worker.postMessage({id:++req,a:seq[j-1],b:seq[j],c:seq[j+1],ban:seq.map(e=>e.i),m:focus})
  evidence()
 }
+other.addEventListener('seeked',()=>{if(seq[active]?.custom&&!reviewing)update(clock())})
 function setup(){
  seq=edits[mode]
  starts=[];duration=0
@@ -84,7 +85,7 @@ function setup(){
  seq.forEach((e,i)=>{
   let el=document.createElement('span')
   if(e.custom){el.style.background='#ff522c';el.textContent='ALT';el.style.padding='6px'}
-  else{el.style.backgroundImage='url('+mode+'.jpg)';el.style.backgroundSize='400% 700%';el.style.backgroundPosition='33.33% '+i*100/6+'%'}
+  else{el.style.backgroundImage='url('+mode+'.jpg?v=4)';el.style.backgroundSize='400% 700%';el.style.backgroundPosition='33.33% '+i*100/6+'%'}
   $('frames').append(el)
   if(i){
    let b=document.createElement('button');b.textContent=pad(i);b.setAttribute('aria-label','Inspect cut '+i)
@@ -97,15 +98,15 @@ function pick(m,autoplay=true){
  show('loading',false)
  if(!base)return
  pause();mode=m;setup();active=0;focus=m
- film.poster=m+'-cover.jpg'
- if(film.getAttribute('src')!==m+'.mp4')film.src=m+'.mp4'
+ film.poster=m+'-cover.jpg?v=4'
+ if(film.getAttribute('src')!==m+'.mp4?v=4')film.src=m+'.mp4?v=4'
  jump(0,autoplay);preload()
 }
 function controls(){
  set('play',playing?'II':'▶︎');show('big',!playing)
  set('sound',sound?'Sound on':'Sound off');film.muted=!sound
  $('overlay').classList.toggle('active',overlay)
- set('overlay',overlay?'Clean':'Flow');show('live',overlay)
+ set('overlay',overlay?'Clean':'Track');show('live',overlay||!!seq[active]?.custom)
 }
 function value(id,n){let el=$(id);el.value=1000*clamp(n);el.style.setProperty('--val',clamp(n)*100+'%')}
 function clock(){
@@ -124,7 +125,8 @@ function update(t){
   ;[...$('cuts').children].forEach((b,i)=>b.classList.toggle('active',i+1===cut))
   ;[...$('frames').children].forEach((s,i)=>s.classList.toggle('sel',i===active))
  }
- if(overlay)draw('live',seq[active],frac,0)
+ show('live',overlay||!!seq[active].custom)
+ if(overlay||seq[active].custom)draw('live',seq[active],frac,overlay?4:3,seq[active].custom?other:null)
 }
 function nearest(t){let b=1;for(let i=2;i<starts.length;i++)if(Math.abs(starts[i]-t)<Math.abs(starts[b]-t))b=i;return b}
 function pause(){playing=false;film.pause();other.pause();controls()}
@@ -171,21 +173,60 @@ function render(){
  }
  update(t)
 }
-function draw(id,e,x,style){
- let canvas=$(id),w=canvas.width,h=canvas.height,ctx=canvas.getContext('2d')
- ctx.clearRect(0,0,w,h)
+function point(e,x){
+ const a=e.track,u=clamp(x)*e.d,i=Math.min(e.d-1,u|0),b=a[i],c=a[Math.min(i+1,e.d-1)]
+ return b.map((v,j)=>v+(c[j]-v)*(u-i))
+}
+function draw(id,e,x,style,video=null,wide=false){
+ const canvas=$(id),w=canvas.width,h=canvas.height,ctx=canvas.getContext('2d')
+ if(!e.track){ctx.clearRect(0,0,w,h);return}
+ let [cx,cy,s,u,v,r,q,pan,tilt,z,rot]=point(e,x)
+ const ratio=e.aspect||video?.videoWidth/video?.videoHeight||4/3
+ const ax=Math.min(1,ratio*.75),ay=Math.min(1,4/(3*ratio)),sx=s*ay,sy=s*ax
+ let left=clamp(cx/112-sx/2,0,1-sx),top=clamp(cy/84-sy/2,0,1-sy)
+ const X=p=>(wide ? .5+(p-.5)*ax : (p-left)/sx)*w,Y=p=>(wide ? .5+(p-.5)*ay : (p-top)/sy)*h
+ const W=X(1)-X(0),H=Y(1)-Y(0)
+ if(video){
+  if(video.readyState<2||video.seeking)return
+  let a=video.videoWidth,b=video.videoHeight
+  if(wide){ctx.fillStyle="#000";ctx.fillRect(0,0,w,h);ctx.drawImage(video,X(0),Y(0),W,H)}
+  else ctx.drawImage(video,left*a,top*b,sx*a,sy*b,0,0,w,h)
+ }else ctx.clearRect(0,0,w,h)
+
+ if(wide){
+  ctx.beginPath();ctx.rect(0,0,w,h);ctx.rect(X(left),Y(top),W*sx,H*sy)
+  ctx.fillStyle='rgba(0,0,0,.5)';ctx.fill('evenodd')
+  ctx.strokeStyle='#ff713d';ctx.lineWidth=4;ctx.strokeRect(X(left)+2,Y(top)+2,W*sx-4,H*sy-4)
+ }
+ if(style===4||wide){
+  const fx=X(u/112),fy=Y(v/84)
+  ctx.lineCap='round';ctx.lineJoin='round'
+  function outline(color,width=3){
+   ctx.strokeStyle='#101010b0';ctx.lineWidth=width+3;ctx.stroke()
+   ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()
+  }
+  ctx.beginPath()
+  for(let j=0;j<e.d;j++)ctx.lineTo(X(e.track[j][3]/112),Y(e.track[j][4]/84))
+  outline('#ff713d',3)
+  if(q>.27){
+   ctx.beginPath();ctx.ellipse(fx,fy,W*r/112,H*r/84,0,0,2*Math.PI);ctx.setLineDash([7,7]);outline('#fffddb',2);ctx.setLineDash([])
+  }
+  ctx.beginPath();ctx.arc(fx,fy,7,0,2*Math.PI);ctx.fillStyle='#85ffe6';ctx.fill();outline('#85ffe6',2)
+  if(style===4)return
+ }
  if(style===3||!e.motion)return
- const pos=clamp(x)*Math.max(0,e.d-1),k=Math.floor(pos),a=e.motion[k],b=e.motion[Math.min(k+1,e.d-1)]
- const v=p=>a[p]+(b[p]-a[p])*(pos-k)
+ const pos=clamp(x)*e.d,k=Math.min(e.d-1,Math.floor(pos)),a=e.motion[k],b=e.motion[Math.min(k+1,e.d-1)]
+ const val=p=>a[p]+(b[p]-a[p])*(pos-k)
  for(let i=0;i<12;i++){
-  let X=(i%4+.5)*w/4,Y=(Math.floor(i/4)+.5)*h/3
-  let q=v(38+i)
-  if(style===1){let power=clamp(v(50+i)*5);ctx.fillStyle='rgba(255,76,16,'+power*.72+')';ctx.fillRect(X-w/8,Y-h/6,w/4,h/3);continue}
-  if(q<.16)continue
-  let dx=v(14+i)-(style===2?0:v(0)),dy=v(26+i)-(style===2?0:v(1))
+  let px=(i%4+.5)/4,py=(Math.floor(i/4)+.5)/3
+  let xx=X(px),yy=Y(py),trust=val(38+i)
+  if(style===1){ctx.fillStyle='rgba(255,76,16,'+clamp(val(50+i)*5)*.72+')';ctx.fillRect(X(px-.125),Y(py-1/6),W/4,H/3);continue}
+  if(trust<.16)continue
+  let dx=val(14+i),dy=val(26+i)
+  if(style!==2){dx-=pan/1.4+z*(px-.5)*80-rot*(py-.5)*60;dy-=tilt/1.4+rot*(px-.5)*80+z*(py-.5)*60}
   let len=Math.hypot(dx,dy)
   if(len<.24)continue
-  ctx.save();ctx.translate(X,Y);ctx.rotate(Math.atan2(dy,dx));ctx.globalAlpha=.52+q*.48
+  ctx.save();ctx.translate(xx,yy);ctx.rotate(Math.atan2(dy*H/84,dx*W/112));ctx.globalAlpha=.52+trust*.48
   let l=clamp(len*21,10,w*.16),tip=Math.min(7,l*.35)
   ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(l,0);ctx.moveTo(l-tip,-tip*.85);ctx.lineTo(l,0);ctx.lineTo(l-tip,tip*.85)
   ctx.lineJoin=ctx.lineCap='round';ctx.strokeStyle='#101010';ctx.lineWidth=7;ctx.stroke();ctx.strokeStyle='#80ffe6';ctx.lineWidth=3;ctx.stroke();ctx.beginPath();ctx.arc(0,0,3.5,0,Math.PI*2);ctx.fillStyle='#80ffe6';ctx.fill();ctx.restore()
@@ -261,7 +302,7 @@ function message(why){
  let p=why.w.slice(0,3).map((w,i)=>w*r[i]),k=p.indexOf(Math.max(...p))
  let profile=x=>x[1]>Math.max(x[0],x[2])?'peak in the middle':x[1]<Math.min(x[0],x[2])?'dip in the middle':x[0]<x[2]?'gather speed':'slow down'
  let text=['The movement carries',negative?'Light and dark trade places':'The framing rhymes','The timing rhymes'][k]
- if(r[k]<.25)text='A loose correspondence'
+ if(r[k]<.25||k===1&&r[k]<.4)text='A loose correspondence'
  let detail=[r[0]>.35?'Local vectors point similar ways across the two takes.':'The local directions diverge.',
  (negative?'Inverted':'Shared')+' light and dark regions '+(r[1]>.48?'stay in similar positions.':'line up only loosely.'),
  profile(energy[0])===profile(energy[1])?'Both takes '+profile(energy[0])+'.':'The changes in speed align only partly.'][k]
@@ -303,6 +344,36 @@ function message(why){
   text=negative?'Light and dark trade places':r[2]>.72?'Framing and pace align':r[2]<.15?'Framing holds as pace shifts':'The framing rhymes'
   detail=(negative?'Inverted':'Shared')+' contrast scores '+Math.round(r[1]*100)+' across three phases.'
  }
+ const [aa,bb]=why.tracking
+ const change=(key,scale=1,digits=1)=>[aa,bb].map(t=>(t[key]*scale).toFixed(digits)).join(' → ')
+ const bright=bb.light>aa.light
+ const tone='Center light '+change('light',100,0)+'%.'
+ const fit='Contour fit '+Math.round(100*r[7])+'.'
+ const travel='Focal shift '+change('travel')+' px.'
+ if(r[2]>.7){
+  text=profile(energy[0])===profile(energy[1])?'Both '+profile(energy[0]):'The rhythm carries'
+  detail='Pulse '+Math.round(r[2]*100)+'.'
+  tail=r[0]<0?'Local directions diverge.':travel
+ }else if(aa.travel>12&&bb.travel>12&&Math.abs(aa.travel-bb.travel)<5){
+  text='Similar travel, new camera'
+  detail=travel;tail='Drift '+change('pan')+' px/tick.'
+ }else if(r[7]>.5&&Math.max(aa.travel,bb.travel)>9&&Math.min(aa.travel,bb.travel)<2.5){
+  text=aa.travel>bb.travel?'The focus settles':'The focus moves again'
+  detail=travel;tail=tone
+ }else if(r[7]>.5&&Math.abs(aa.light-bb.light)>.4){
+  text=bright?'A dark center opens':'The center darkens'
+  detail=tone;tail=r[2]<-.3?'The rhythms diverge.':fit
+ }else if(r[7]>.5&&why.w[7]*r[7]>p[k]){
+  text='A shared outline'
+  detail=fit;tail=r[0]<0?'Local directions diverge.':travel
+ }else if(Math.abs(aa.pan-bb.pan)>.6&&k===0){
+  text='Different camera motion'
+  detail='Drift '+change('pan')+' px/tick.'
+ }else if(r[8]>.7&&r[2]<-.4){
+  text='Similar action, new rhythm'
+  detail='Local action '+Math.round(100*r[8])+'.'
+  tail='Pulse '+Math.round(100*r[2])+'.'
+ }
  return [text,detail+' '+tail]
 }
 function evidence(){
@@ -315,7 +386,19 @@ function evidence(){
  $('swap').disabled=(!explorer&&!option)||pending;$('reset').disabled=!option
  $('meters').replaceChildren()
  if(!why)return
+ for(let [i,t] of why.tracking.entries()){
+  let read=$(i?'readb':'reada')
+  read.replaceChildren()
+  for(const [label,num] of [['Camera',t.pan.toFixed(2)+' px / tick'],['Focus',t.travel.toFixed(1)+' px shift']]){
+   const line=document.createElement('div'),val=document.createElement('b')
+   val.textContent=num;line.append(label,val);read.append(line)
+  }
+ }
  let [heading,explanation]=message(why)
+ if(v.alignment&&!pair()[0].custom&&!option&&v.alignment.before-v.alignment.after>.08){
+  heading='The centers move closer'
+  explanation='Focal gap '+Math.round(v.alignment.before*100)+'% to '+Math.round(v.alignment.after*100)+'% after framing. '+(why.rel[0]<0?'Local directions diverge.':'Contour fit '+Math.round(why.rel[7]*100)+'.')
+ }
  if(option){
   const baseline=results[0].why
   let changes=names.map((label,i)=>({label,delta:Math.round(why.rel[i]*100)-Math.round(baseline.rel[i]*100)})).sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta))
@@ -354,12 +437,12 @@ function chart(a,b,x){
  if(width>0&&c.width!==width)c.width=width
  let g=c.getContext('2d'),w=c.width,h=c.height
  g.clearRect(0,0,w,h)
- let top=Math.max(.3,...a.motion.map(q=>q[8]),...b.motion.map(q=>q[8]))
+ let top=Math.max(.3,...a.track.map(q=>q[11]),...b.track.map(q=>q[11]))
  ;[a,b].forEach((e,i)=>{
    let X=w*.5*i+12,W=w*.5-24,Y=h-6
    g.fillStyle='#fff';g.font='bold 23px monospace';g.fillText('MOTION  /  '+segment(e).toFixed(2)+'s',X,21)
    g.beginPath();g.moveTo(X,Y)
-   e.motion.forEach((q,k)=>g.lineTo(X+W*k/(e.d-1),Y-q[8]/top*(h-39)))
+   e.track.forEach((q,k)=>g.lineTo(X+W*k/(e.d-1),Y-q[11]/top*(h-39)))
    g.lineTo(X+W,Y);g.closePath()
    g.fillStyle=i?'#a64229':'#2c7569';g.fill()
    g.strokeStyle=i?'#ff7a4f':'#8dffe2';g.lineWidth=3;g.stroke()
@@ -370,7 +453,15 @@ function pane(x){
  let [a,b]=pair(),[u,v]=reviewTime(x),inB=!sync&&x*span>=segment(a)
  L.parentNode.hidden=inB;R.parentNode.hidden=!sync&&!inB
  value('reviewSeek',x);if(sync)chart(a,b,x)
- draw('ol',a,u/segment(a),layer);draw('or',b,v/segment(b),layer)
+ if(pending)return
+ function paint(id,e,v){
+  const t=v.currentTime-stamp(e)
+  if(t<-.025||t>=segment(e)-.002)return
+  draw(id,e,clamp(t/segment(e)),layer,v,wide)
+ }
+ paint('ol',a,L);paint('or',b,R)
+ set('la','OUT  '+(wide?'SOURCE':(1/point(a,u/segment(a))[2]).toFixed(2)+'×'))
+ set('lb','IN  '+(wide?'SOURCE':(1/point(b,v/segment(b))[2]).toFixed(2)+'×'))
 }
 function seekReview(x){
  phase=clamp(x,0,.998);let [a,b]=pair(),[u,v]=reviewTime(phase)
@@ -407,7 +498,8 @@ function loadAt(v,e){
   v.onseeked=()=>{if(Math.abs(v.currentTime-target)<.12)end(true)}
   v.oncanplay=()=>{if(!v.seeking&&Math.abs(v.currentTime-target)<.12)end(true)}
   function seek(){if(v.readyState>=2&&!v.seeking&&Math.abs(v.currentTime-target)<.013)end(true);else v.currentTime=target}
-  if(v.getAttribute('src')!==media(e)){v.onloadedmetadata=seek;v.src=media(e)}
+  let src=e.custom?media(e):mode+'-wide.mp4'
+  if(v.getAttribute('src')!==src){v.onloadedmetadata=seek;v.src=src}
   else if(v.readyState>=1)seek();else v.onloadedmetadata=seek
  })
 }
@@ -416,14 +508,18 @@ async function audition(isSync){
  let [a,b]=pair();span=sync?Math.min(4*Math.min(segment(a),segment(b)),Math.max(segment(a),segment(b))):segment(a)+segment(b)
  $('twins').classList.toggle('spliced',!sync)
  $('side').classList.toggle('active',sync);$('join').classList.toggle('active',!sync)
- set('la','OUT FROM '+(a.t/6).toFixed(2)+'s');set('lb','IN FROM '+(b.t/6).toFixed(2)+'s')
+ const keyPair=[mode,a.i,a.t,a.d,b.i,b.t,b.d].join('/')
+ if($('twins').dataset.pair!==keyPair){
+  $('twins').dataset.pair=keyPair
+  for(let id of ['ol','or'])$(id).getContext('2d').clearRect(0,0,$(id).width,$(id).height)
+ }
  pending=true;phase=0;evidence();pane(0)
  set('wait','Finding frames');show('wait',false)
  let timer=setTimeout(()=>{if(key===ticket&&pending)show('wait',true)},260)
  try{
   await Promise.all([loadAt(L,a),loadAt(R,b)])
   if(key!==ticket)return
-  pending=false;show('wait',false);evidence();startReview()
+  pending=false;show('wait',false);evidence();pane(0);startReview()
  }catch{
   if(key!==ticket)return
   set('wait','Unavailable · tap to retry');show('wait',true);$('swap').disabled=true
@@ -438,13 +534,13 @@ function info(sources){
  set('title',sources?(explorer?'Twin':'Cut '+pad(j))+' / Evidence':'Schism / Temporal twins')
  if(!sources){
   add('p',db.clips.length+' clips · '+db.parents+' source records · '+db.count.toLocaleString('en-US')+' motion intervals. Each transfer was decoded end to end. The scanner samples six times per second.')
-  add('h3','Three independent paths')
-  add('p','Flow rewards local movement in the same direction. Form compares light and shadow, including inversions. Pulse tracks changes in speed. Each path searches ahead and excludes repeated sources. Titles are added after scoring.')
+  add('h3','Three ways to cut')
+  add('p','Flow rewards local movement in the same direction. Form compares light and shadow, including inversions. Pulse tracks changes in speed. The director compares the layouts inside moving crops. It excludes repeated sources within a film. Titles are added after scoring.')
   add('h3','Read a cut')
   add('p','Hold the image or tap a numbered cut. Twins stretches the shorter take to compare phases. Splice plays the two at normal speed. Both comparisons are silent. Swipe sideways for other takes. Tap a metric to search again with different weights.')
-  add('p','Flow arrows subtract estimated camera drift. Drift shows screen motion. Heat shows pixel changes. Weak vectors are hidden. Arrows are enlarged for visibility.')
+  add('p','Camera shows the estimated displacement at the focus per ⅙-second tick. Focus shows net travel over the take. Tap Source to reveal the crop in orange. The mint dot traces the focal path. Dashes mark a supported contour. Tap Track to cycle through flow after camera correction, heat, screen movement and clean footage.')
   add('p','The curves under the images show motion strength. Both use the same scale. The white ticks mark equivalent moments.')
-  add('p','Scores run from −100 to 100, not probabilities. A negative value indicates opposing movement or timing. Form uses absolute correlation. Open Evidence for all seven contributions.')
+  add('p','Scores measure visual agreement. A negative value indicates opposing movement or timing. Form uses absolute correlation. Open Evidence for all nine contributions.')
   add('p','The three films use newly synthesized mechanical Foley. Replacements play muted. Edits remain here until reload. Save your edit list to retain sources and exact timing.')
   add('a','Motion wall').href='../motion/#wall'
   add('p','');add('a','Method & checks').href='method.html'
@@ -458,13 +554,28 @@ function info(sources){
    for(let [title,url] of [['Record',r.link],['Clip',r.url+'#t='+e.t/6],['Rights',r.rights]])if(/^https?:/.test(url||'')){let el=add('a',title);el.href=url;el.target='_blank';el.rel='noopener'}
   }
   if(w){
+   if(b.axis&&!a.custom&&!b.custom){
+    if(b.alignment){
+     add('h3','Framing across the join')
+     const gap=v=>(100*v).toFixed(1)+'%'
+     add('p','Before joint framing the tracked centers were '+gap(b.alignment.before)+' apart. After framing the gap was '+gap(b.alignment.after)+'. Each axis is measured as a fraction of the frame. These are estimates at six samples per second.')
+    }
+    add('h3','Why the director kept it')
+    add('p','Strongest visual feature · '+b.axis+'. The director compared '+(b.matchedTicks/6).toFixed(2)+' s of this take with the other candidates.'+(b.d>b.matchedTicks?' It holds the last shot for an extra '+((b.d-b.matchedTicks)/6).toFixed(2)+' s.':b.d<b.matchedTicks?(mode===2?' Pulse trims around the strongest movement.':' The trim avoids an uncertain track at the edge.'):''))
+    add('p',['Flow orders the whole set for directional continuity, with room for a change in texture.','Form orders each phrase by contour size, changes of tone and alignment.','Pulse favors a change of pace across each phrase, with similar levels of flicker.'][mode]+' The local score below evaluates just this pair.')
+   }
+   for(let [i,track] of w.tracking.entries()){
+    add('h3',(i?'Incoming':'Outgoing')+' track')
+    add('p','Focal displacement '+track.travel.toFixed(1)+' px on the 112 × 84 grid. Playback crop '+(1/[a,b][i].track[0][2]).toFixed(2)+'×. Estimated camera movement '+track.pan.toFixed(2)+' px per sample. Brightness change after compensation averages '+track.region.toFixed(1)+' inside the track and '+track.field.toFixed(1)+' across the picture.')
+    add('p','Contour score '+Math.round(track.fit*100)+'. '+(track.fit<.25?'Weak boundary. Local motion directs the crop.':'The tracker follows a persistent boundary.'))
+   }
    if(w.relaxed)add('p','Check for an internal edit. This pair includes a transfer with unusually frequent changes, screened a second time against its own typical movement.')
    add('h3','What drove this match')
-   add('pre',['Flow','Form','Pulse','Heat & speed','Join','Activity','Relations'].map((n,i)=>n.padEnd(14)+Math.round(w.rel[i]*100).toString().padStart(4)+' × '+w.w[i].toFixed(2)+' = '+(w.rel[i]*w.w[i]*100).toFixed(1)).join('\n')+'\n\nLocal fit '+(100*w.total).toFixed(1))
+   add('pre',['Flow','Form','Pulse','Heat & speed','Join','Activity','Relations','Contour','Local action'].map((n,i)=>n.padEnd(14)+Math.round(w.rel[i]*100).toString().padStart(4)+' × '+w.w[i].toFixed(2)+' = '+(w.rel[i]*w.w[i]*100).toFixed(1)).join('\n')+'\n\nLocal fit '+(100*w.total).toFixed(1))
    add('p','Motion at the join changes from '+w.speed[0].toFixed(2)+' to '+w.speed[1].toFixed(2)+' pixels per sample on the 80 × 60 grid. Mean flow reliability on the weaker side is '+Math.round(100*w.conf)+'%.')
    if(w.opposition){
     add('h3','Opposing edges')
-    add('p','Positive values mean the two sides spread apart. Negative values mean they approach. These are image measurements, including camera zoom.')
+    add('p','Positive values mean the two sides spread apart. Negative values mean they approach. These are image measurements, after subtracting estimated camera movement.')
     add('pre',['Horizontal','Vertical'].map((label,k)=>label+'     early   middle   late\n'+w.opposition.map((ph,h)=>(h?'In      ':'Out     ')+ph.map(z=>z[k].toFixed(2).padStart(8)).join('')).join('\n')).join('\n\n'))
    }
    if(results.length>1){
@@ -472,17 +583,22 @@ function info(sources){
     let dif=w.rel.map((v,i)=>(v-rival.why.rel[i])*w.w[i]*100)
     let k=dif.map(Math.abs).indexOf(Math.max(...dif.map(Math.abs)))
     add('h3',option?(explorer?'Against the top match':'Against the current take'):'Against the first alternative')
-    add('p',['Local flow','Framing','Timing','Heat and speed','The join','Activity','Spatial relations'][k]+' makes the largest difference. It '+(dif[k]>=0?'adds ':'costs ')+Math.abs(dif[k]).toFixed(1)+' points. Without this factor the local scores would be '+(100*w.total-100*w.rel[k]*w.w[k]).toFixed(1)+' and '+(100*rival.why.total-100*rival.why.rel[k]*w.w[k]).toFixed(1)+'.')
+    add('p',['Local flow','Framing','Timing','Heat and speed','The join','Activity','Spatial relations','Tracked contour','Local action'][k]+' makes the largest difference. It '+(dif[k]>=0?'adds ':'costs ')+Math.abs(dif[k]).toFixed(1)+' points. Without this factor the local scores would be '+(100*w.total-100*w.rel[k]*w.w[k]).toFixed(1)+' and '+(100*rival.why.total-100*rival.why.rel[k]*w.w[k]).toFixed(1)+'.')
    }
    if(b.after)add('p','The next join scores '+(100*b.after.total).toFixed(1)+'. Alternatives weight this join at 80% and the following one at 20%.')
-   add('p','The film also considers earlier shots, duration and returns. A better local fit can lose in the full sequence.')
+   add('p','The director chooses complementary events across the archive and compares possible orders. Replacing one shot optimizes its two neighboring cuts.')
   }
  }
  $('dialog').onclose=()=>{if(was)reviewing?startReview():play()}
  $('dialog').showModal();$('dialog').scrollTop=0
 }
 function wire(){
- for(let [id,fn] of Object.entries({info:()=>info(false),source:()=>info(true),done:()=>$('dialog').close(),play:toggle,sound:()=>{sound=!sound;controls();if(!playing)play()},overlay:()=>{overlay=!overlay;controls();update(clock())},inspect:()=>inspect(nearest(clock())),close:()=>leave(),prevcut:()=>step(-1),nextcut:()=>step(1),minus:()=>change(option-1),plus:()=>change(option+1),reset:()=>change(0),swap:()=>leave(true),side:()=>audition(true),join:()=>audition(false),wait:()=>explorer&&!anchor?runAnchor():audition(sync),loop:()=>running?stopReview():startReview(),layer:()=>{layer=(layer+1)%4;set('layer',layers[layer]);pane(phase)}}))$(id).onclick=fn
+ for(let v of [L,R])v.addEventListener('seeked',()=>{if(reviewing&&!pending&&results.length)pane(phase)})
+ $('wide').onclick=()=>{
+  if(!reviewing||!results.length||explorer&&!anchor)return
+  wide=!wide;$('wide').classList.toggle('active',wide);set('wide',wide?'Framed':'Source');pane(phase)
+ }
+ for(let [id,fn] of Object.entries({info:()=>info(false),source:()=>info(true),done:()=>$('dialog').close(),play:toggle,sound:()=>{sound=!sound;controls();if(!playing)play()},overlay:()=>{overlay=!overlay;controls();update(clock())},inspect:()=>inspect(nearest(clock())),close:()=>leave(),prevcut:()=>step(-1),nextcut:()=>step(1),minus:()=>change(option-1),plus:()=>change(option+1),reset:()=>change(0),swap:()=>leave(true),side:()=>audition(true),join:()=>audition(false),wait:()=>explorer&&!anchor?runAnchor():audition(sync),loop:()=>running?stopReview():startReview(),layer:()=>{if(!results.length||pending)return;layer=(layer+1)%layers.length;set('layer',layers[layer]);pane(phase)}}))$(id).onclick=fn
  $('big').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle()}}
  $('undo').onclick=()=>{
   let a=history.pop();edits[a.mode][a.j]=a.old;if(edits[a.mode][a.j+1])edits[a.mode][a.j+1].why=a.why
@@ -503,7 +619,7 @@ function wire(){
  $('download').onclick=()=>{
   if(explorer&&!anchor)return
   let target=explorer?pair():seq
-  let a=document.createElement('a'),body={version:1,film:names[mode],fps:24,events:target.map((e,i)=>({atFrame:explorer?(i?anchor.d*4:0):Math.round(24*starts[i]),frames:e.d*4,clipIn:e.t/6,clipOut:(e.t+e.d)/6,source:meta(e),audio:e.custom?'silent':'synthetic Foley',evidence:e.why}))}
+  let a=document.createElement('a'),body={version:2,film:names[explorer?focus:mode],fps:24,events:target.map((e,i)=>({atFrame:explorer?(i?anchor.d*4:0):Math.round(24*starts[i]),frames:e.d*4,clipIn:e.t/6,clipOut:(e.t+e.d)/6,source:meta(e),sourceAspect:e.aspect||null,alignment:target[i-1]?.custom?undefined:e.alignment,track6Hz:e.track,trackUnits:'112x84, crop center x y, fraction, focal x y radius, support, camera dx dy scale rotation, residual speed, fit, polarity, light, texture, region and frame change',audio:e.custom?'silent':'synthetic Foley',evidence:e.why}))}
   a.href=URL.createObjectURL(new Blob([JSON.stringify(body,null,2)],{type:'application/json'}));a.download='Schism-'+names[mode]+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
  }
  document.onkeydown=e=>{
@@ -515,10 +631,13 @@ function wire(){
  document.onvisibilitychange=()=>{if(document.hidden){pause();stopReview()}}
 }
 async function start(){
- [db,base]=await Promise.all(['index.json','cuts.json'].map(x=>fetch(x).then(r=>r.json())))
+ [db,base]=await Promise.all(['index.json','cuts.json?v=4'].map(x=>fetch(x).then(r=>r.json())))
  for(let cut of base){let t=0;for(let e of cut){e.at=t;t+=segment(e)}}
  edits=structuredClone(base);wire();pick(0,false);render();initWorker()
  let q=new URLSearchParams(location.search)
+ if(["A","B","C"].includes(q.get("film")))pick("ABC".indexOf(q.get("film")),false)
+ const shot=Number(q.get('shot'))
+ if(Number.isInteger(shot)&&shot>=1&&shot<=seq.length)jump(starts[shot-1],false)
  if(q.has('clip'))browse(db.clips.findIndex(r=>r.id===q.get('clip')),Number(q.get('at'))||0)
 }
 start().catch(err=>{console.error(err);set('status','Archive unavailable · reload');$('status').onclick=()=>location.reload()})
