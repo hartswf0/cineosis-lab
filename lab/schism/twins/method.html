@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Schism / Search record</title>
+<style>*{box-sizing:border-box}body{color:#171715;background:#f6f4ec;font:18px/1.45 Arial,sans-serif;max-width:740px;margin:0 auto;padding:22px 20px 70px}a{color:inherit;font-weight:bold;text-underline-offset:4px}nav{display:flex;justify-content:space-between;border-bottom:2px solid;padding-bottom:15px;font-size:15px}h1,h2{letter-spacing:-.05em;line-height:1.04}h1{font-size:clamp(40px,7vw,70px)}h2{margin-top:42px}table{border-collapse:collapse;font:14px monospace;width:100%}th,td{padding:12px 4px;text-align:left;border-bottom:1px solid #aaa}strong{background:#ff6840;padding:1px 3px}video{width:100%;max-width:480px}small{display:block;margin-block:15px;font:14px/1.4 monospace}footer{margin-top:54px;border-top:1px solid;padding-top:22px}</style>
+<nav><a href="./">← Schism</a><a href="../motion/">Motion wall</a></nav>
+<h1>What survives a cut?</h1>
+<p>Two pictures can look alike for one frame. Schism asks whether they change alike over an interval. The three films share a search procedure. Each gives a different property the strongest vote.</p>
+<p id="summary">Opening the scan record…</p>
+<h2>01 &nbsp; Read the movement</h2>
+<p>The scanner checks each transfer against its recorded SHA-256 digest and decodes it end to end. Every sixth of a second it estimates optical flow in both directions on an 80 × 60 luminance image. Weak texture and poor agreement on the return trip reduce a vector’s weight. Fast details between samples can disappear.</p>
+<p>The median displacement near the edges estimates camera drift. The Flow overlay subtracts it. The Drift view keeps the original screen movement. The arrows summarize twelve regions. Heat measures absolute brightness change. Neither surface depth nor true movement in three dimensions is known.</p>
+<h2>02 &nbsp; Find a twin</h2>
+<p>For each possible start the engine tests up to five durations. It rejects likely internal splices and keeps distinct local peaks of activity, contrast and reliable movement. A peak can still contain an undetected dissolve. The search compares the beginning, middle and end of each candidate at equal relative times.</p>
+<table><thead><tr><th>Weight</th><th>A</th><th>B</th><th>C</th></tr></thead><tbody id="weights"></tbody></table>
+<p>Flow measures directional agreement across regions. Form compares coarse light and dark patterns across the frame and permits a consistent inversion. Pulse compares the rise and fall of motion energy. Relations measure separation and shear between opposing sides and the balance of activity at the center and edges. The join compares the final two samples to the incoming two.</p>
+<p>Scores describe agreement, not probability. An Evidence panel shows each weighted contribution. It also subtracts the most consequential difference between the two candidates so you can see whether it changes the local result.</p>
+<h2>03 &nbsp; Compose the films</h2>
+<p>Each search begins with up to 34 strong openings. It keeps up to nine paths through seven takes, rewards returns to the opening, and penalizes repetitive framing. A final pass moves entrances and adjusts lengths against both neighboring shots. Later films exclude sources already used. The algorithm chooses the shots and order. The shot count, rough running time and search weights are design decisions.</p>
+<p>Titles, captions, audio and the reference edit are excluded from similarity scoring. The search uses source groups to avoid repeats. The 24 fps films preserve the 320 × 240 transfers. The sound is mechanical Foley synthesized from the edit points and movement, with no source music. A replacement streams from its original source and plays silently.</p>
+<div id="films"></div>
+<h2>04 &nbsp; Put the choices to a test</h2>
+<p><b>Invention.</b> Each film begins without a seed or a list of events. Watch once with the overlays off. What did you perceive continuing? The scores alone cannot answer that question.</p>
+<p><b>Substitution.</b> For each of the 18 joins, the offline check bans the entire film’s source groups plus every parent source of <i>Blind Freight</i>. It verifies that seven other sources are available, checks their ranges and recomputes the original score. This tests availability and consistency. It cannot establish whether an editor would keep the alternatives.</p>
+<p><b>Recovery.</b> Only after selection, the checker uses the three outgoing reference intervals to query the surviving candidate windows. The table gives the first rank of the target parent film before timing refinement. These ranks do not establish that the correct shot or exact frame was found. The original uses moving crops, repeated sources and two-frame flashes.</p>
+<table><thead><tr><th>Target</th><th>Flow</th><th>Form</th><th>Pulse</th></tr></thead><tbody id="rank"></tbody></table>
+<p><a href="../review.html">Original film and edit decisions</a></p>
+<footer><a href="checks.json">Search checks</a> · <a href="render-check.json">Frame checks</a> · <a href="method.zip">Rebuild kit</a></footer>
+<script>
+fetch('checks.json').then(r=>r.json()).then(d=>{
+document.querySelector('#summary').innerHTML='<strong>'+d.clips.toLocaleString()+' clips</strong> from '+d.sources+' sources. '+d.sourceFrames.toLocaleString()+' decoded frames, '+d.transitions.toLocaleString()+' motion intervals, '+d.events.toLocaleString()+' candidates from '+d.represented+' clips after screening.'
+document.querySelector('#rank').innerHTML=d.recovery.map((q,i)=>'<tr><td>'+['Spindle','Sun','Wheel'][i]+'</td>'+q.rank.map(v=>'<td>'+(v??'—')+'</td>').join('')+'</tr>').join('')
+document.querySelector('#films').innerHTML=d.films.map((f,i)=>'<p><a href="'+i+'.mp4">'+['A · Flow','B · Form','C · Pulse'][i]+' ↓</a> &nbsp; '+(f.frames/24).toFixed(2)+' seconds</p>').join('')
+})
+fetch('cuts.json').then(r=>r.json()).then(d=>{document.querySelector('#weights').innerHTML=['Flow','Form','Pulse','Heat / speed','Join','Activity','Relations'].map((w,i)=>'<tr><td>'+w+'</td>'+d.map(f=>'<td>'+Math.round(f[1].why.w[i]*100)+'%</td>').join('')+'</tr>').join('')})
+</script></html>
