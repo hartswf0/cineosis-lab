@@ -50,9 +50,9 @@ if __name__=='__main__':
         part=[(n,r) for n,r in enumerate(keep) if n%NP==k];z=lambda q:base64.b64encode(gzip.compress(b''.join(r[q] for _,r in part),9)).decode()
         json.dump(dict(edges=z(2),tones=z(3),stills=[dict(n=n,j=j,t=t,w=w) for n,r in part for j,(t,w) in enumerate(r[1])],moves=[dict(n=n,j=j,**o) for n,r in part for j,o in enumerate(r[5])]),open(f'site/a/{k:02d}.json','w'),separators=(',',':'));nf+=sum(len(r[1]) for _,r in part);nm+=sum(len(r[5]) for _,r in part)
     B=base64.b64decode;PX=[]   # raw bytes end to end; pics.json and each shot's `at` say where each one lies
-    for b in range(0,len(keep),10):
-        with open(f'site/s/{b//10:03d}.webp','wb') as f:
-            for n in range(b,min(b+10,len(keep))):
+    for b in range(0,len(keep),15):
+        with open(f'site/s/{b//15:03d}.webp','wb') as f:
+            for n in range(b,min(b+15,len(keep))):
                 e=[[],[]]
                 for k,q in enumerate((4,6)):
                     for x in keep[n][q]:y=B(x);e[k].append([f.tell(),len(y)]);f.write(y)

@@ -24,7 +24,7 @@ async function load() {
 }
 const raw = async (u, tries = 3) => { for (;;) try { const r = await fetch(u); if (!r.ok) throw 0; return await r.arrayBuffer(); } catch (e) { if (!--tries) throw e; await wait(600); } };
 const books = new Map(), seen = new Map(), book = b => { if (!books.has(b)) books.set(b, raw('s/' + String(b).padStart(3, '0') + '.webp').catch(() => { books.delete(b); return null; })); return books.get(b); };
-async function picture(h) { if (h.n >= MINE) return mine[h.n - MINE].stills[h.j].img; const m = h.move ? 1 : 0, k = h.n + '.' + m + '.' + h.j; if (seen.has(k)) return seen.get(k); const b = await book(Math.floor(h.n / 10)); if (!b) return ''; const [o, l] = pics[h.n][m][h.j]; if (!seen.has(k)) seen.set(k, URL.createObjectURL(new Blob([new Uint8Array(b, o, l)], { type: 'image/webp' }))); return seen.get(k); }
+async function picture(h) { if (h.n >= MINE) return mine[h.n - MINE].stills[h.j].img; const m = h.move ? 1 : 0, k = h.n + '.' + m + '.' + h.j; if (seen.has(k)) return seen.get(k); const b = await book(Math.floor(h.n / 15)); if (!b) return ''; const [o, l] = pics[h.n][m][h.j]; if (!seen.has(k)) seen.set(k, URL.createObjectURL(new Blob([new Uint8Array(b, o, l)], { type: 'image/webp' }))); return seen.get(k); }
 
 /* ---- the question: a line, a whole picture, or the way a head is turned ---- */
 function fresh(q) { ask = q; asked++; found = []; moved = []; waiting = new Set(); wall.scrollTop = 0; shownKeys = ''; settled = false; document.body.classList.add('asked'); }
