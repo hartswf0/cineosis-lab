@@ -83,6 +83,10 @@ textarea{resize:none;width:100%;border:var(--line);padding:10px;font-size:16px;l
 @media (orientation:landscape) and (max-width:740px){#bench .row button{padding-inline:2px;font-size:11px}#bench .row button:first-child{flex:1.35}}
 @media(min-width:880px) and (max-width:1100px){header .mono{display:none}nav a{font-size:15px}nav small{display:none}}
 #monitor:fullscreen{width:100vw;height:100vh;max-height:none}#monitor:fullscreen>*{height:100%}
+#hits{grid-template-columns:1fr 1fr}#hits button{gap:6px;padding:2px 4px 2px 2px}
+#hits b{font-size:14px}#hits small{font-size:11px}#hits canvas{max-width:42%;object-fit:contain}
+@media (max-width:879px),(max-height:600px){#hits b{font-size:12px}#hits small{font-size:10px}#hits button{gap:4px}#hits canvas{max-width:34%}}
+@media (max-width:345px){#hits b{font-size:11px}#hits small{font-size:9px}}
 </style></head>
 <body>
 <header><a id="brand" href="../#wall"><strong>SCHISM</strong><span class="mono">MOTION</span></a><a id="back" href="../#wall">← Archive wall</a></header>
@@ -121,7 +125,7 @@ textarea{resize:none;width:100%;border:var(--line);padding:10px;font-size:16px;l
  </section>
  <section id="compare" hidden>
   <div class="hero cap"><h1>Blind Freight</h1><span class="tag">Three machine cuts</span></div>
-  <div class="candidates" id="cuts"><button><b>A</b>Relay<small>24.21 s</small></button><button><b>B</b>Ratchet<small>12.13 s</small></button><button><b>C</b>Afterimage<small>16.00 s</small></button></div>
+  <div class="candidates" id="cuts"><button><b>A</b>Relay<small>29.96 s</small></button><button><b>B</b>Ratchet<small>12.13 s</small></button><button><b>C</b>Afterimage<small>16.00 s</small></button></div>
   <div class="phases" id="markers"><button>Close</button><button>Turn</button><button>Glow</button><button>Open</button></div>
   <p id="explain"></p><p id="filmFacts">Tap A, B or C during playback to stay with the same action. Drag the picture to scrub.</p>
   <div class="row"><button id="test" class="ink">Run search</button><a id="mp4" class="button" download>MP4 ↓</a><a id="edl" class="button" download>Cut JSON</a></div>
@@ -129,7 +133,7 @@ textarea{resize:none;width:100%;border:var(--line);padding:10px;font-size:16px;l
  </section>
  <section id="bench" hidden>
   <h2>Motion search</h2>
-  <p class="intro">Rank by movement and shape. Tap a result to play the cut. Times locate the strongest source samples.</p>
+  <p class="intro">Rank by movement and shape. Tap any match to play its cut. Time marks the source anchor.</p>
   <div id="hits"></div><div class="mono" id="evidence"></div>
   <div class="row"><button id="exclude">Exclude winners</button><button id="rerun">Rerun</button><button id="return">Compare</button></div>
  </section>
@@ -307,7 +311,7 @@ function paint(force=false,scratch=false){
  if(isFilm()){
   let plan=plans[choice],ev=plan.events.findLast(v=>v.at<=p)||plan.events[0];let j=bySha.get(ev.sha256);
   if(id!==j||force){id=j;information()}
-  if(part!==ev.phase||force){part=ev.phase;active('markers',part)}
+  if(part!==ev.phase||force){part=ev.phase;active('markers',part);for(const b of $('hits').children)b.classList.toggle('on',+b.dataset.phase===part)}
  }else{
   if(isRun()){
    let at=current.findIndex(v=>p<v.end);if(at<0)at=current.length-1;const e=current[at];k=(p-e.at+e.start)%36;
@@ -335,9 +339,9 @@ function loop(t){
  lastFrame=p;
 }
 // Compare and re-score from a content-addressed measurement table.
-let trial=[],surround=[],pendingFrame=0;
+let trial=[],surround=[],field=[],pendingFrame=0;
 const originalHashes=["0d1fdb095592bbebc4c63bed78b9a08999eccc1500f8ca091ffb4ee3579dee79", "3d4ff0a7272b7292f0a9e7486c006c0fc726ed0d61766c487be866f7cf48c5bc", "61ac33aff20ef95597ae8ad18935512f9712ded33dcb47265350e59767096f92", "876b55cd994de50b3045672f88abe8bf03588abfe2c50d3dc28cd9dd236835eb", "a1509a05a9f6ac593d31937da16cdfc02a3a87107a9b62e6c1df5ce278067a8b", "aa0da08c1d2e7e07fa9a4278a27ce805b14402e8378f1adc87d310ccddc8b598", "c17f14aa92eff343948c98d40bc8d94b81c4d7e19086f629b9145d49eb5f17e0", "db64eb42621b267398ad96abd1d041977e1d90e426b9de63790c48f49e715eb6"];
-const compareNotes=['A still room frames four transfers. Switch cuts mid-action to compare.','A tightening alternation. Six exposures last two frames each.','Five winning clips excluded. A new wheel opens onto crossing traffic.'];
+const compareNotes=['Eight recovered clips. Switch mid-action to compare the cuts.','A tightening alternation. Six exposures last two frames each.','All eight winning clips excluded. A new wheel opens onto crossing traffic.'];
 function compareSwitch(n,begin=true,maintain=false,target=null){
  let prior=plans[choice],prev=prior.events.findLast(e=>e.at<=p),wasPlaying=playing;
  freeze();clearHD();choice=n;let spec=plans[n],key=spec.cut;
@@ -345,17 +349,17 @@ function compareSwitch(n,begin=true,maintain=false,target=null){
  if(maintain&&prev){
   let goal=spec.events.find(e=>e.phase===prev.phase);
   if(goal){if(prev.phase===4&&prev.at>0)goal=spec.events.at(-1);next=goal.at+Math.min(goal.frames-1,Math.round((p-prev.at)/prev.frames*goal.frames))}
-  else if(prev.at>0)next=spec.events.at(-1).at
+  else if(prev.phase===4&&prev.at>0)next=spec.events.at(-1).at
  }
  if(target!=null)next=target;
  p=next;pendingFrame=p;film.hidden=false;film.poster=key+'.jpg';film.muted=muted;
- const url=key+'.mp4';if(film.getAttribute('src')!==url){
+ const url=key+'.mp4?v=8';if(film.getAttribute('src')!==url){
   film.onloadedmetadata=()=>{if(pendingFrame)film.currentTime=pendingFrame/24;pendingFrame=0};film.src=url
  }else film.currentTime=p/24;
- active('cuts',n);put('explain',compareNotes[n]);$('mp4').href=url;$('edl').href=key+'.json';put('test',excluded?'Search again':'Run search');
+ active('cuts',n);put('explain',compareNotes[n]);$('mp4').href=url;$('edl').href=key+'.json?v=8';put('test',excluded?'Search again':'Run search');
  controls();paint(true);if(begin||wasPlaying&&maintain)play()
 }
-function solveBlind(data,edge){
+function solveBlind(data,edge,pair){
  // First rank visual evidence. No access to catalog or reference until return.
  let blocked=new Set(),primary=[],alternate=[];
  function win(phase,other=false){
@@ -369,20 +373,24 @@ function solveBlind(data,edge){
  }
  let b=edge.reduce((x,y)=>y[1]>x[1]?y:x);
  primary.push({h:b[0],k:b[2],s:b[1],phase:4});blocked.add(b[0]);
+ for(let i=1;i<=3;i++){
+  let best=pair.reduce((x,y)=>y[i]>x[i]?y:x);
+  primary.push({h:best[0],k:best[7],s:best[i],phase:i+4});blocked.add(best[0])
+ }
  for(let i=0;i<4;i++)primary.push(win(i));
  for(let i=0;i<4;i++)alternate.push(win(i,true));return [primary,alternate]
 }
 function search(block=false){
- excluded=block;let a=time(),result=solveBlind(phaseData,surround)[+block],dt=(time()-a)*1000;
+ excluded=block;let a=time(),result=solveBlind(phaseData,surround,field)[+block],dt=(time()-a)*1000;
  trial=result;let label=block?2:0,evs=plans[label].events;
  const verified=result.filter(r=>evs.some(e=>e.phase===r.phase&&e.sha256===r.h)).length;
- const lines=['Curve closes','Rim turns','Light holds','Dark opens','Still border'];
+ const lines=['Curve closes','Rim turns','Light holds','Dark opens','Still border','Soft pair','Side light','Pair shuts'];
  $('hits').replaceChildren();for(let m of result){
   let i=bySha.get(m.h),r=rows[i],btn=document.createElement('button'),cn=document.createElement('canvas'),txt=document.createElement('span'),v=document.createElement('b'),d=document.createElement('small'),score=document.createElement('small');
   cn.width=112;cn.height=84;thumb(i,0,cn.getContext('2d'),0,0,112,84);
-  v.textContent=lines[m.phase]+'  ·  '+(m.k/6).toFixed(2)+' s';d.textContent=r.title;score.textContent=m.h.slice(0,6);
-  txt.append(v,d);btn.append(cn,txt,score);let e=evs.find(e=>e.phase===m.phase&&e.sha256===m.h);
-  btn.onclick=()=>{if(e)compareSwitch(label,true,false,e.at);else{seed=i;go('wall')}};$('hits').append(btn)
+  v.textContent=lines[m.phase];d.textContent=(m.k/6).toFixed(2)+'s · '+m.h.slice(0,5);btn.title=r.title;btn.setAttribute('aria-label',v.textContent+', '+r.title);
+  txt.append(v,d);btn.append(cn,txt);let e=evs.find(e=>e.phase===m.phase&&e.sha256===m.h);
+  btn.dataset.phase=m.phase;btn.onclick=()=>{if(e)compareSwitch(label,true,false,e.at);else{seed=i;go('wall')}};$('hits').append(btn)
  }
  const refs=result.filter(v=>originalHashes.includes(v.h)).length;
  put('evidence',phaseData.length.toLocaleString('en-US')+' · '+verified+'/'+result.length+' cut '+plans[label].cut+' · '+refs+'/8 original clips');
@@ -662,15 +670,15 @@ function wire(){
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing){freeze();finishRecord()}});
 }
 async function boot(){
- [db,phaseData,surround,idx,voices,...plans]=await Promise.all(['db','phases','surround','reels/index','voices','A','B','C'].map(s=>get(s+'.json')));
+ [db,phaseData,surround,field,idx,voices,...plans]=await Promise.all(['db','phases','surround','field','reels/index','voices','A','B','C'].map(s=>get(s+'.json?v=8')));
  voices=voices.clips;rows=db.rows;all=rows.map((_,i)=>i);bySha=new Map(rows.map((r,i)=>[r.sha,i]));
  rows.forEach((r,i)=>{let b=atob(r.v);r.v=new Int8Array(b.length);for(let j=0;j<b.length;j++)r.v[j]=b.charCodeAt(j);r.entry=entry(i);r.mean=new Float32Array(12);for(let j=0;j<b.length;j++)r.mean[j%12]+=r.v[j]/414});
  for(let m of phaseData)rows[bySha.get(m[0])].shape=m.slice(1,5).map(x=>Math.sqrt(x)*3);
- if(idx.length!==rows.length||phaseData.length!==rows.length||bySha.size!==1080)throw Error('Index mismatch');
+ if(idx.length!==rows.length||field.length!==rows.length||phaseData.length!==rows.length||bySha.size!==1080)throw Error('Index mismatch');
  let args=new URLSearchParams(location.search);id=seed=Math.max(0,rows.findIndex(v=>v.id===args.get('clip')));choice=Math.max(0,['A','B','C'].indexOf(args.get('cut')));
  for(let j=0;j<3;j++)$('cuts').children[j].querySelector('small').textContent=(plans[j].frames/24).toFixed(2)+' s';
  wire();preset('line');started=true;go(location.hash.slice(1)||'wall');requestAnimationFrame(loop);
- window.schism={state:()=>({mode,id,seed,p,playing,choice,shot,frames:frames(),audio:ac?.state,sound:tag(id),hd:hdActive,strip:manual.length,tiles:selected.slice(),loaded:idx.length}),verify:()=>solveBlind(phaseData,surround),manifest}
+ window.schism={state:()=>({mode,id,seed,p,playing,choice,shot,frames:frames(),audio:ac?.state,sound:tag(id),hd:hdActive,strip:manual.length,tiles:selected.slice(),loaded:idx.length}),verify:()=>solveBlind(phaseData,surround,field),manifest}
 }
 boot().catch(showErr)
 </script></body></html>
