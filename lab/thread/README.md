@@ -13,3 +13,10 @@ Live: https://claude.ai/artifact/3CBQjceuSxWmtQ7CUqDj7B
 - `make/t*.js`: browser tests, phone and desktop.
 
 Pull Across (`lab/pullacross`) is untouched.
+
+## Your own photos and films
+
+- `own.js` opens a file, keeps it in the browser's own storage (nothing is uploaded) and reads it frame by frame.
+- `eyes.js` is the worker that does the seeing: `track.js` for films (points, camera, small fast things), `edges.js` and `lines.js` for photos.
+- A line found in a still is laid on the edge that is really there (`snap`), and dropped if there is none.
+- `make/own/` holds the browser checks. They expect the page on port 8797 and your own media in a `test/` folder, which is not in the repo.

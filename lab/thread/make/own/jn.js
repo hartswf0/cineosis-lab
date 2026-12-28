@@ -1,0 +1,3 @@
+const h=require('./h.js');h('jn','phone',async t=>{await t.ready();await t.add(['p_cars.jpg','p_truck.jpg','p_dog.jpg']);await t.settled();const at=(H,q)=>[H.x+q[0]*H.w/H.ar,H.y+q[1]*H.w/H.ar];for(const k of [0,1]){let s=await t.st();const i=s.icons.filter(q=>q.own)[k];await t.drag([i.x+26,i.y+26],[s.hero.x+150,s.hero.y+90],400);await t.settled();await t.show('dropped own '+k);await t.S()}
+/* forgiving pull: let go just over the words; then a flick */
+let s=await t.st(),L=s.hero.line,m=at(s.hero,L[L.length>>1]);await t.drag(m,[195,760-120]);await t.w(500);await t.show('let go early')},{dpr:2})
