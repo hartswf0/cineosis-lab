@@ -9,6 +9,8 @@ sp=importlib.util.spec_from_file_location('oldpack','../any/pack.py');wd=os.getc
 E={**old.E,**pickle.load(open('e_new.pkl','rb'))};T={**old.T,**pickle.load(open('t.pkl','rb'))};old.T=T;moves=old.moves;webp=old.webp
 LV=json.load(open('love_keep.json')) if os.path.exists('love_keep.json') else []
 if LV:E.update(pickle.load(open('e_love.pkl','rb')));T.update(pickle.load(open('t_love.pkl','rb')))
+TH=json.load(open('thing_keep.json')) if os.path.exists('thing_keep.json') else []
+if TH:E.update(pickle.load(open('e_thing.pkl','rb')));T.update(pickle.load(open('t_thing.pkl','rb')))
 P={c['id']:c for c in json.load(open('../more/picked.json'))};RT=json.load(open('../work/rights.json'));OUT=set(json.load(open('out.json'))) if os.path.exists('out.json') else set()
 def shot(i):
     cv2.setNumThreads(1);c=cv2.VideoCapture(path(i));f=c.get(5) or 25;o=[];M=b'';TN=b'';im=[];lim=7 if i in old.E else 5.3
@@ -29,9 +31,9 @@ if __name__=='__main__':
     H=lambda b:hashlib.md5(b).hexdigest();by={H(open(f,'rb').read()):os.path.basename(f)[:-4] for f in glob.glob('../any/v/*.mp4')};order={}
     for f in sorted(glob.glob('../any/site/v/*.json')):
         for n,b in json.load(open(f)).items():order[int(n)]=by[H(base64.b64decode(b))]
-    J0=json.load(open('../any/site/shots.json'));ids=[order[n] for n in range(len(J0))];new=[i for i in P if i in E and i not in OUT and ('read' in sys.argv or os.path.exists(f'v/{i}.mp4'))];new=[new[j] for j in np.random.default_rng(5).permutation(len(new))]+LV
+    J0=json.load(open('../any/site/shots.json'));ids=[order[n] for n in range(len(J0))];new=[i for i in P if i in E and i not in OUT and ('read' in sys.argv or os.path.exists(f'v/{i}.mp4'))];new=[new[j] for j in np.random.default_rng(5).permutation(len(new))]+LV+TH
     KEEP=pickle.load(open('shot.pkl','rb')) if os.path.exists('shot.pkl') else {};todo=[i for i in ids+new if i not in KEEP and (i in old.E or i in T)]
-    P.update({c['id']:c for c in json.load(open('../love/picked.json'))})
+    P.update({c['id']:c for q in('love','thing') for c in json.load(open(f'../{q}/picked.json'))})
     with ProcessPoolExecutor(4) as ex:
         for a in range(0,len(todo),200):
             for r in ex.map(shot,todo[a:a+200],chunksize=4):KEEP[r[0]]=r
@@ -62,7 +64,7 @@ if __name__=='__main__':
         with open(f'site/v/{q:03d}.mp4','wb') as f:
             for n,x in enumerate(J):
                 if x['pack']==q:y=open(('../any/v/' if n<n0 else 'v/')+keep[n][0]+'.mp4','rb').read();x['at']=[f.tell(),len(y)];f.write(y)
-    M=json.load(open('site/head.json'));V=np.array(M['v']);FC={**{k:v for p in('g_old.pkl','g_new.pkl','g_love.pkl') if os.path.exists(p) for k,v in pickle.load(open(p,'rb')).items()}};HD=[]
+    M=json.load(open('site/head.json'));V=np.array(M['v']);FC={**{k:v for p in('g_old.pkl','g_new.pkl','g_love.pkl','g_thing.pkl') if os.path.exists(p) for k,v in pickle.load(open(p,'rb')).items()}};HD=[]
     FB=json.load(open('faces_bad.json'))
     for n,r in enumerate(keep):
         F={} if r[0] in FB['no'] else dict(FC.get(r[0],[]))
@@ -76,15 +78,19 @@ if __name__=='__main__':
     BAD=set(json.load(open('pairs_bad.json'))) if os.path.exists('pairs_bad.json') else set();bys={}
     for o in PR.load():
         if o['i'] not in BAD:bys.setdefault((o['i'],o['t']),[]).append(o)
-    PO=[]
-    def joints(k):
-        c=k[:,2]>.35;h=k[:5,:2][c[:5]].mean(0);z=PR.size(k)*.36;return [[round(float(x),3),round(float(y),3)] if c[i] and i>4 else 0 for i,(x,y,_) in enumerate(k)]+[[round(float(h[0]),3),round(float(h[1]),3),round(float(z),3)]]
-    for n,r in enumerate(keep):
-        for j,(t,w) in enumerate(r[1]):
-            for o in sorted(bys.get((r[0],t),[]),key=lambda o:-o['v'])[:3]:
-                a,b,d=o['a']['k'],o['b']['k'],o['d']
-                if d[0]<0:a,b,d=b,a,-d
-                PO.append([n,j,t,round(float(d[0]),2),round(float(d[1]),2),round(o['v'],2),round(min(.6,o['s']),2),[joints(a),joints(b)]])
+    import outline as OL
+    PO=[];LN=pickle.load(open('outline.pkl','rb'));JB={(i,t):p for i,t,p in json.load(open('outline_jobs.json'))};ID={r[0]:n for n,r in enumerate(keep)};PF={(f[0],f[2],json.dumps(f[7])):f for f in json.load(open('pairs_first.json'))};OB={tuple(x) for x in json.load(open('outline_bad.json'))} if os.path.exists('outline_bad.json') else set()
+    for (i,t),o in LN.items():
+        for p,q in zip(JB[i,t][:1],o):
+            f=PF[ID[i],t,json.dumps(p)]
+            if q and q['L'] and i not in BAD and (i,round(t,3)) not in OB:PO.append([f[0],f[1],t,*f[3:7],[l+l[:1] for l in q['L']]])
+    TO=pickle.load(open('tout.pkl','rb')) if os.path.exists('tout.pkl') else {};FD=pickle.load(open('facing.pkl','rb')) if os.path.exists('facing.pkl') else {};TP=pickle.load(open('things_pick.pkl','rb')) if os.path.exists('things_pick.pkl') else [];TJ=[]
+    for k in TP:
+        i,t,b=k;v=FD[k];q=TO.get(k)
+        if i not in ID or not q or q[1]<.55:continue
+        n=ID[i];j=[j for j,(x,_) in enumerate(keep[n][1]) if abs(x-t)<.002]
+        if j:TJ.append([n,j[0],t,b[0].lower(),round(v[5]),round(v[6]),0,round(min(v[3],v[7]),2),round(b[5],2),[l+l[:1] for l in q[0]]])
+    json.dump(TJ,open('site/things.json','w'),separators=(',',':'));print(len(TJ),'things')
     json.dump(PO,open('site/pairs.json','w'),separators=(',',':'));print(len(PO),'pairs')
     raw=open('raw.bin','wb');RJ=[];TB=open('tone.bin','wb')
     for n,r in enumerate(keep):

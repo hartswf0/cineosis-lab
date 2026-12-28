@@ -22,15 +22,15 @@ onmessage = async e => {
   if (m.read) { postMessage({ done: m.job, ...readEdges(m.read, m.w) }); return; }
   if (m.part) {
     const all = await open(m.part.edges), tn = await open(m.part.tones); let o = 0;
-    parts.set(m.k, { stills: m.part.stills.map((s, i) => still(s, all.subarray(o, o += ROWS * s.w), tn.subarray(i * 192, i * 192 + 192))), moves: m.part.moves.map(v => ({ ...v, a: byLength(v.p), b: shape(v.p) })) }); postMessage({ ready: m.k }); return;
+    parts.set(m.k, { stills: m.part.stills.map((s, i) => still(s, all.subarray(o, o += ROWS * s.w), tn.subarray(i * 192, i * 192 + 192))), moves: m.part.moves.map(v => ({ ...v, a: byLength(v.p), b: shape(v.p), turn: turning(v.p) })) }); postMessage({ ready: m.k }); return;
   }
   if (m.mine) { parts.set(m.k, { stills: m.mine.map(s => (still(s, s.cells, s.tone))), moves: [] }); postMessage({ ready: m.k }); return; }
-  if (m.id !== qid) { qid = m.id; if (m.line) q = { T: prepare(m.line), a: byLength(m.line), b: shape(m.timed) }; else { const s = still({ w: m.w }, m.cells, m.tone); q = { build: s, k: spread(s.wide, m.w) }; } }
+  if (m.id !== qid) { qid = m.id; if (m.line) q = { T: prepare(m.line), a: byLength(m.line), b: shape(m.timed), turn: turning(m.timed) }; else { const s = still({ w: m.w }, m.cells, m.tone); q = { build: s, k: spread(s.wide, m.w) }; } }
   const P = parts.get(m.k), hits = [], moved = new Map(), keep = r => { const old = hits.find(h => h.n === r.n); if (!old) hits.push(r); else if (r.s > old.s) Object.assign(old, r); };
   if (q.build) { P.stills.forEach((f, j) => keep({ n: f.n, j: f.j, f, t: f.t, s: likeness(q.build, f) })); hits.sort((a, b) => b.s - a.s); hits.length = Math.min(hits.length, 10); hits.forEach(h => { h.seg = shared(h.f, q.k, q.build.w); delete h.f; }); }
   else {
     P.stills.forEach((f, j) => { const r = look(f, q.T.T, .3); if (r) keep({ n: f.n, j: f.j, t: f.t, ...r }); });
-    P.moves.forEach(v => { const d = .75 * apart(q.a, v.a) + .25 * apart(q.b, v.b) + (v.own ? 0 : .1); if (d < .5 && (!moved.has(v.n) || moved.get(v.n).d > d)) moved.set(v.n, { n: v.n, j: v.j, t: v.t, len: v.d, d, p: v.p, move: true }); });
+    P.moves.forEach(v => { if (!alike(q.turn, v.turn)) return; const d = .75 * apart(q.a, v.a) + .25 * apart(q.b, v.b) + (v.own ? 0 : .1); if (d < .5 && (!moved.has(v.n) || moved.get(v.n).d > d)) moved.set(v.n, { n: v.n, j: v.j, t: v.t, len: v.d, d, p: v.p, move: true }); });
   }
   postMessage({ id: m.id, k: m.k, hits, moves: [...moved.values()] });
 };

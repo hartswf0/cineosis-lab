@@ -28,6 +28,12 @@ function shape(p) {
   const r = Math.sqrt(p.reduce((s, v) => s + (v[0] - cx) ** 2 + (v[1] - cy) ** 2, 0) / p.length) || 1e-6;
   return p.map(v => [(v[0] - cx) / r, (v[1] - cy) / r]);
 }
+/* how much a movement turns, all its turns added up: a wave turns a lot, a slide hardly at all */
+function turning(p) {
+  const m = span(p) * .09, q = [p[0]]; for (const v of p) if (len(v[0] - q[q.length - 1][0], v[1] - q[q.length - 1][1]) > m) q.push(v);
+  let t = 0; for (let i = 2; i < q.length; i++) { let a = Math.atan2(q[i][1] - q[i - 1][1], q[i][0] - q[i - 1][0]) - Math.atan2(q[i - 1][1] - q[i - 2][1], q[i - 1][0] - q[i - 2][0]); a = Math.abs(a); t += Math.min(a, 2 * Math.PI - a); } return t;
+}
+const alike = (a, b) => Math.abs(a - b) <= Math.max(1.7, .4 * a);
 /* how far apart two movements are: where they are at each moment, and which way they are going at that moment */
 function apart(a, b) {
   let d = 0, e = 0;
@@ -59,4 +65,4 @@ function answer(shots, g, w, h, used = new Set(), n = 3) {
   return out.sort((a, b) => a.cost - b.cost).slice(0, n);
 }
 let LIMIT = .74;
-if (typeof module !== 'undefined') module.exports = { even, shape, apart, frame, answer, span, N, lim: v => LIMIT = v };
+if (typeof module !== 'undefined') module.exports = { turning, alike, even, shape, apart, frame, answer, span, N, lim: v => LIMIT = v };
