@@ -257,7 +257,7 @@ function leave(replace=false){
  jump(replace?starts[j]-Math.min(1,segment(seq[j-1])):pausedAt,replace||resume)
 }
 function message(why){
- let {rel:r,negative,conf,energy}=why
+ let {rel:r,negative,conf,energy,speed}=why
  let p=why.w.slice(0,3).map((w,i)=>w*r[i]),k=p.indexOf(Math.max(...p))
  let profile=x=>x[1]>Math.max(x[0],x[2])?'peak in the middle':x[1]<Math.min(x[0],x[2])?'dip in the middle':x[0]<x[2]?'gather speed':'slow down'
  let text=['The movement carries',negative?'Light and dark trade places':'The framing rhymes','The timing rhymes'][k]
