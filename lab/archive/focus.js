@@ -808,6 +808,7 @@ function info(){
  add('p',tips[mode]+'. '+tip);
  const tick=kin()?seconds():media?.video?movie.currentTime:frame/12;
  add('small',s.id+'\n'+(s.start==null?'Reel time unknown':'Reel '+s.start.toFixed(2)+' s')+' · Clip +'+tick.toFixed(2)+' s'+(t?' · '+t.len+' motion samples':''));
+ link('Open in Pullacross','../pullacross/?id='+encodeURIComponent(s.id));
  if(s.match>=0)link('Edit in ICARO Match','../match/?id='+s.id);
  link('Inspect in Lab','../?shot='+s.id+'#wall');
  add('p',s.license?'Candidate license. Verify this match before reuse.':'No license on file. Verify rights before reuse.');
