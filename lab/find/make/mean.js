@@ -1,0 +1,2 @@
+const fs=require('fs');global.ROWS=60;global.POP=new Uint8Array(256);for(let i=1;i<256;i++)POP[i]=POP[i>>1]+(i&1);const C=require('./site/compose.js');
+const J=JSON.parse(fs.readFileSync('raw.json')),B=fs.readFileSync('raw.bin');let o=0;const m=new Float64Array(C.CD);for(const j of J){const n=60*j[3],s=C.norm(C.structure(B.subarray(o,o+n),j[3]));o+=n;for(let i=0;i<C.CD;i++)m[i]+=s[i]/J.length}fs.writeFileSync('site/mean.json',JSON.stringify([...m].map(x=>+x.toFixed(4))))

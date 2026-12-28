@@ -1,11 +1,13 @@
 # FIND THIS LINE
 
-Draw any line. The page finds it in 851 shots from 455 films: as the outline of something, or as the path something travels. Open one to play it; trace anything in it to go looking for that.
+Three ways to ask 2,265 shots from 979 films a question without words.
 
-- `find.js`: slides the drawn line over every still at every place and six sizes, and asks whether the picture's edges run along it. Busy pictures are marked down.
-- `moves.js`: compares the line with 996 tracked movements, in order and direction.
-- `worker.js`, `app.js`, `index.html`: the page. Serve the folder over http.
-- `a/`: 2,799 stills with their edges, and the movements. `v/`: the clips, eight to a pack.
-- `make/`: `edges.py`, `clips.py`, `pack.py` build the data; `node.js` + `sheet.py` try twelve or more shapes and lay out what they find. They carry the scratch paths they were run with.
+- **Draw** a line: it is found as the outline of something, or as the path something travels (`find.js`, `moves.js`).
+- **Your picture**: shows the shots composed most like it (`compose.js`: which way edges run in each part of the frame, light and dark, and how far the main outlines lie on each other). Trace anything in it to look for that. Your pictures and films join the pool, stay in this browser, and are never sent anywhere (`edges.js` reads them the way the archive was read).
+- **Head**: turn a 3D head and see everyone whose head is turned like it (`head.js`). The head is the average of faces measured in these films, with a skull and neck added. 536 faces.
 
-The page never knows what is in a picture. Lines are never turned to fit. Every film is marked public domain on its movingimagearchive.com page; that is the archive's statement, not legal clearance.
+`a/`: edges, tones and movements for 6,387 stills. `s/`: small pictures, end to end; `pics.json` says where each lies.
+
+**The clips (`v/`, 200 MB) are not in this repository**, so opened films do not play from a checkout; everything else works. `make/shots_from.json` lists the source of each added shot, and `make/get.py`, `clips.py`, `pack.py` rebuild them. The `make/` scripts carry the scratch paths they were run with; `*_first.py` made the first 851 shots.
+
+Known limits: composition is strong for a picture with one clear form and loose for a busy one. Faces in your own pictures are not read. Movements in your own films are not tracked. Every film is marked public domain on its movingimagearchive.com page; that is the archive's statement, not legal clearance.

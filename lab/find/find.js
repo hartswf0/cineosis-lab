@@ -38,14 +38,19 @@ function score(f, t, x, y) { // 0..1: how much of the line is there, less what c
   return s / t.n - .8 * Math.max(0, worst / t.n - .05);
 }
 const b0 = b => b.t.u;
+/* a quick look: how many of 18 places along the line have an edge that runs the right way. Kept small so that it gets fast at once. */
+function hold(S, w, c, x, y) {
+  const X = c.X, Y = c.Y, M = c.M, o = c.o, n = c.n; let h = 0, i = 0;
+  for (; i < 8; i++) { const k = o[i]; if (S[(y + Y[k]) * w + x + X[k]] & M[k]) h++; }
+  if (h < 5) return 0; for (; i < n; i++) { const k = o[i]; if (S[(y + Y[k]) * w + x + X[k]] & M[k]) h++; }
+  return h;
+}
 /* best place in one picture */
 function look(f, T, floor) {
   let best = null;
   for (const t of T) { const c = t.c, xe = f.w - c.w - 2, ye = ROWS - c.h - 2; if (xe < 1 || ye < 1) continue;
     for (let y = 1; y <= ye; y += 2) for (let x = 1; x <= xe; x += 2) {
-      let h = 0, i = 0; const S = f.wide, w = f.w, n = c.n; for (; i < 8; i++) if (S[(y + c.Y[c.o[i]]) * w + x + c.X[c.o[i]]] & c.M[c.o[i]]) h++;
-      if (h < 5) continue; for (; i < n; i++) if (S[(y + c.Y[c.o[i]]) * w + x + c.X[c.o[i]]] & c.M[c.o[i]]) h++;
-      if (h < n * .72) continue; const s = score(f, t.f, x, y) + t.bonus; if (s > floor && (!best || s > best.s)) best = { s, x, y, t };
+      if (hold(f.wide, f.w, c, x, y) < c.n * .72) continue; const s = score(f, t.f, x, y) + t.bonus; if (s > floor && (!best || s > best.s)) best = { s, x, y, t };
     } }
   if (!best) return null;
   let b = best; for (const g of [.9, .95, 1, 1.05, 1.1]) { const t = template(best.t.u, best.t.size * g, best.t.f.n); for (let y = best.y - 3; y <= best.y + 3; y++) for (let x = best.x - 3; x <= best.x + 3; x++) { if (x < 0 || y < 0 || x + t.w >= f.w || y + t.h >= ROWS) continue; const s = score(f, t, x, y) + best.t.bonus; if (s > b.s) b = { s, x, y, size: t.size }; } }

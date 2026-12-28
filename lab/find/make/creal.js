@@ -1,0 +1,6 @@
+// your picture -> the archive, with the page's own code. node creal.js w_edges w_tone
+const fs=require('fs');global.ROWS=60;global.POP=new Uint8Array(256);for(let i=1;i<256;i++)POP[i]=POP[i>>1]+(i&1);const C=require('./site/compose.js'),{readEdges}=require('./site/edges.js');
+const J=JSON.parse(fs.readFileSync('raw.json')),B=fs.readFileSync('raw.bin'),T=fs.readFileSync('tone.bin'),SH=JSON.parse(fs.readFileSync('site/shots.json')),mean=JSON.parse(fs.readFileSync('site/mean.json'));let o=0;const S=J.map((j,i)=>{const n=60*j[3],c=B.subarray(o,o+n),s=C.norm(C.structure(c,j[3]));o+=n;return{o:C.outlines(c,j[3]),e:C.less(s,mean),tone:C.tones(T.subarray(i*192,i*192+192)),film:SH[j[0]].film}});
+const [we,wt,wo]=process.argv.slice(2).map(Number),Q=JSON.parse(fs.readFileSync('q.json')),out=[];
+for(const q of Q){const g=fs.readFileSync(q.g),e=readEdges(g,q.w),a={e:C.less(C.norm(C.structure(e.cells,e.w)),mean),tone:C.tones(fs.readFileSync(q.t))};a.o=C.outlines(e.cells,e.w);let t0=Date.now();const r=S.map((b,i)=>({i,s:C.likeness(a,b),film:b.film})).sort((x,y)=>y.s-x.s),seen=new Set();out.push({q:q.f,r:r.filter(x=>!seen.has(x.film)&&seen.add(x.film)).slice(0,7).map(x=>[x.i,x.s])});console.log(q.f,out.at(-1).r.map(x=>x[1].toFixed(2)).join(' '),Date.now()-t0,'ms 100th',r[100].s.toFixed(2))}
+fs.writeFileSync('cres.json',JSON.stringify(out))

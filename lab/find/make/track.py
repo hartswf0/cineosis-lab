@@ -2,7 +2,9 @@
 import cv2,numpy as np,os,sys,pickle,time
 from concurrent.futures import ProcessPoolExecutor
 SP='/tmp/claude-0/s/267548595198/scratchpad/';LAB='/home/user/cineosis-lab/lab/clips/';FPS=12;HT=240
-def path(i):return LAB+i+'.mp4' if os.path.exists(LAB+i+'.mp4') else SP+'media/'+i+'.mp4'
+def path(i):
+    for d in (LAB,SP+'media/',SP+'more/v/'):
+        if os.path.exists(d+i+'.mp4'):return d+i+'.mp4'
 P=dict(winSize=(17,17),maxLevel=3,criteria=(3,20,.03))
 def run(i):
     cv2.setNumThreads(1);c=cv2.VideoCapture(path(i));f=c.get(5) or 25;G=[];n=0;t=0
@@ -40,7 +42,7 @@ def run(i):
                 left=np.setdiff1d(left,mem)
     return i,R
 if __name__=='__main__':
-    import json;ids=json.load(open('ids.json'));done=pickle.load(open('t.pkl','rb')) if os.path.exists('t.pkl') else {};todo=[i for i in ids if i not in done];t0=time.time()
+    import json;ids=[c['id'] for c in json.load(open(SP+'more/picked.json')) if path(c['id'])];done=pickle.load(open('t.pkl','rb')) if os.path.exists('t.pkl') else {};todo=[i for i in ids if i not in done];t0=time.time()
     with ProcessPoolExecutor(4) as ex:
         for a in range(0,len(todo),48):
             done.update(ex.map(run,todo[a:a+48],chunksize=2));pickle.dump(done,open('t.pkl','wb'));print(len(done),len(ids),round(time.time()-t0),sum(len(r or[]) for r in done.values()),flush=True)
