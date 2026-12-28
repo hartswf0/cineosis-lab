@@ -5,15 +5,16 @@ const pad = $('#pad'), wall = $('#wall'), note = $('#say'), view = $('#view'), f
 const get = async (u, tries = 3) => { for (;;) try { const r = await fetch(u); if (!r.ok) throw 0; return await r.json(); } catch (e) { if (!--tries) throw e; await wait(600); } };
 let shots = [], pics = [], heads = [], model = null, ask = null, asked = 0, found = [], moved = [], waiting = new Set(), open = null, touched = false, way = 'draw';
 
+const atOnce = a => a.kind === 'head' || a.kind === 'love'; // answered here at once, without the workers
 /* ---- the archive's lines arrive in parts; each part is searched as soon as it is here. Pictures come only when they are shown. ---- */
 const crew = Array.from({ length: Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1)) }, () => { const w = { w: new Worker('worker.js'), have: [], todo: [], busy: false }; w.w.onmessage = e => heard(w, e.data); return w; });
 const jobs = new Map(); let here = 0, job = 0;
-function next(w) { if (w.busy || !ask || ask.kind === 'head' || !w.todo.length) return; w.busy = true; const { line, timed, cells, w: wide, tone } = ask; w.w.postMessage({ id: asked, k: w.todo.shift(), line, timed, cells, w: wide, tone }); }
+function next(w) { if (w.busy || !ask || atOnce(ask) || !w.todo.length) return; w.busy = true; const { line, timed, cells, w: wide, tone } = ask; w.w.postMessage({ id: asked, k: w.todo.shift(), line, timed, cells, w: wide, tone }); }
 function heard(w, m) {
   if ('done' in m) { jobs.get(m.done)(m); jobs.delete(m.done); return; }
-  if ('ready' in m) { if (!w.have.includes(m.ready)) w.have.push(m.ready); if (ask && ask.kind !== 'head') { w.todo.push(m.ready); waiting.add(m.ready); found = found.filter(h => h.k0 !== m.ready); next(w); } return; }
+  if ('ready' in m) { if (!w.have.includes(m.ready)) w.have.push(m.ready); if (ask && !atOnce(ask)) { w.todo.push(m.ready); waiting.add(m.ready); found = found.filter(h => h.k0 !== m.ready); next(w); } return; }
   w.busy = false;
-  if (m.id === asked && ask.kind !== 'head') { waiting.delete(m.k); found.push(...m.hits.map(h => ({ ...h, k0: m.k }))); moved.push(...m.moves.map(h => ({ ...h, k0: m.k }))); show(); }
+  if (m.id === asked && !atOnce(ask)) { waiting.delete(m.k); found.push(...m.hits.map(h => ({ ...h, k0: m.k }))); moved.push(...m.moves.map(h => ({ ...h, k0: m.k }))); show(); }
   next(w);
 }
 async function load() {
@@ -37,28 +38,35 @@ function build(s) { walk('photo'); const im = new Image(); im.onload = () => { i
 let turnTimer = 0;
 function turned() { // every face in the archive, by how far its head is from this one
   if (!model) return; if (!ask || ask.kind !== 'head') fresh({ kind: 'head' }); asked++; settled = false; shownKeys = ''; ask.R = R; wall.scrollTop = 0;
-  const best = new Map(); for (const f of heads) { const d = between(R, f.R), s = -d + 30 * Math.min(.45, f.h) - (f.y - f.h * .55 < 0 || f.y + f.h * .5 > 1 ? 9 : 0); const o = best.get(f.n); if (!o || s > o.s) best.set(f.n, { ...f, s, d, head: true }); }
+  const M = MOODS[mood], best = new Map(); for (const f of heads) { const d = between(R, f.R); let m = 0; if (M.score) { m = M.score(f.c); if (m < M.least || f.h < .1 || f.R[2][2] < .6) continue; } const s = m * 60 - d * (M.score ? .35 : 1) + (M.score ? 75 : 30) * Math.min(.45, f.h) - (f.y - f.h * .55 < 0 || f.y + f.h * .5 > 1 ? 9 : 0); const o = best.get(f.n); if (!o || s > o.s) best.set(f.n, { ...f, s, d: M.score ? 0 : d, head: true }); }
   found = [...best.values()]; moved = []; waiting = new Set(); draw();
 }
-function walk(w) { way = w; document.querySelectorAll('#ways button').forEach(b => b.setAttribute('aria-pressed', b.dataset.w === w)); pad.setAttribute('aria-label', w === 'head' ? 'Turn this head' : 'Draw a line here'); }
+/* two heads, near or apart: every pair of people in the archive, by how they stand to each other */
+function together() {
+  if (!pairs.length) return; if (!ask || ask.kind !== 'love') fresh({ kind: 'love' }); asked++; settled = false; shownKeys = ''; wall.scrollTop = 0;
+  const x = Math.abs(two.x), y = two.x < 0 ? -two.y : two.y, near = Math.max(0, 1 - Math.hypot(x, y) / 1.9), best = new Map();
+  for (const f of pairs) { const e = Math.min(Math.hypot(x - f.x, y - f.y), Math.hypot(x - f.x, y + f.y) + .1), s = -e + near * (.55 * f.v + .5 * f.s) + (1 - near) * .4 * f.s, o = best.get(f.n); if (!o || s > o.s) best.set(f.n, { ...f, s, d: e, pair: true }); }
+  found = [...best.values()]; moved = []; waiting = new Set(); draw();
+}
+function walk(w) { document.body.classList.toggle('faces', w === 'head'); way = w; document.querySelectorAll('#ways button').forEach(b => b.setAttribute('aria-pressed', b.dataset.w === w)); pad.setAttribute('aria-label', w === 'head' ? 'Turn this head' : w === 'love' ? 'Move these two heads together or apart' : 'Draw a line here'); }
 
 /* ---- what was found ---- */
 let shownKeys = '', settled = false, timer = 0; const tiles = new Map();
 wall.addEventListener('scroll', () => { if (wall.scrollTop > 40) settled = true; }, { passive: true });
 function once(list) { const seen = new Set(); return list.filter(h => { const f = shots[h.n].film; return !seen.has(f) && seen.add(f); }); }
 function show() { if (!timer) timer = setTimeout(() => { timer = 0; draw(); }, waiting.size ? 220 : 0); }
-const NONE = { line: 'Nothing here holds this line. These come closest.', build: 'Nothing here is built quite like this. These come closest.', head: 'No one here looks that way. These come closest.' };
+const NONE = { line: 'Nothing here holds this line. These come closest.', build: 'Nothing here is built quite like this. These come closest.', head: 'No one here looks that way. These come closest.', love: 'No two people here stand like that. These come closest.' };
 function draw() {
   if (!ask) return; found.sort((a, b) => b.s - a.s); moved.sort((a, b) => a.d - b.d); const kind = ask.kind;
-  const top = found.length ? found[0].s : 0, good = h => kind === 'line' ? h.s >= Math.max(FLOOR, top - .36) : kind === 'build' ? h.s >= .3 : h.d <= 20, all = once(found).filter(h => !ask.own || shots[h.n].film !== ask.own), still = all.filter(good), films = new Set(still.slice(0, 30).map(h => shots[h.n].film)), mv = once(moved).filter(h => !films.has(shots[h.n].film)).slice(0, 18);
+  const top = found.length ? found[0].s : 0, good = h => kind === 'line' ? h.s >= Math.max(FLOOR, top - .36) : kind === 'build' ? h.s >= .3 : kind === 'love' ? h.d <= .5 : h.d <= 20, all = once(found).filter(h => !ask.own || shots[h.n].film !== ask.own), still = all.filter(good), films = new Set(still.slice(0, 30).map(h => shots[h.n].film)), mv = once(moved).filter(h => !films.has(shots[h.n].film)).slice(0, 18);
   let list = []; for (let i = 0, j = 0; list.length < 42 && (i < Math.min(30, still.length) || j < mv.length);) { if (i < still.length && i < 30) list.push(still[i++]); if (i < still.length && i < 30) list.push(still[i++]); if (j < mv.length) list.push(mv[j++]); }
   const own = still.filter(h => h.n >= MINE).slice(0, 4); if (own.length) { list = list.filter(h => !own.includes(h)); list.splice(1, 0, ...own); }
-  const done = kind === 'head' || !waiting.size && here === PARTS, weak = list.length < (kind === 'line' ? 2 : 1);
+  const done = atOnce(ask) || !waiting.size && here === PARTS, weak = list.length < (kind === 'line' ? 2 : 1);
   if (weak && done) { const had = new Set(list); list = list.concat(all.filter(h => !had.has(h)).slice(0, 6)); }
   if (weak && !done) return;
-  note.textContent = weak ? NONE[kind] : kind === 'build' ? (top < .48 && done ? NONE.build : 'Built most like this') + (done ? '' : ', still looking') : 'In ' + (kind === 'line' ? list.length : Math.max(list.length, still.length)) + (list.length === 42 && kind === 'line' ? ' films and more' : list.length === 1 ? ' film' : ' films') + (done ? '' : ', still looking');
+  note.textContent = weak ? NONE[kind] : kind === 'build' ? (top < .48 && done ? NONE.build : 'Built most like this') + (done ? '' : ', still looking') : (kind === 'head' && mood ? MOODS[mood].name + ', in ' : 'In ') + (kind === 'line' ? list.length : Math.max(list.length, still.length)) + (list.length === 42 && kind === 'line' ? ' films and more' : list.length === 1 ? ' film' : ' films') + (done ? '' : ', still looking') + (kind === 'love' && !slid ? '. Slide a head closer or away.' : '');
   wall.classList.toggle('weak', weak);
-  const key = h => (h.head ? 'h' + h.j + '.' + h.f + '.' : asked + (h.move ? 'm' : 's')) + h.n; const keys = list.map(key).join();
+  const key = h => (h.head ? 'h' + mood + '.' + h.j + '.' + h.f + '.' : h.pair ? 'p' + h.j + '.' + h.f + '.' : asked + (h.move ? 'm' : 's')) + h.n; const keys = list.map(key).join();
   if (keys === shownKeys) return; shownKeys = keys;
   if (settled) { const have = new Set([...wall.children].map(e => e.dataset.k)); list.filter(h => !have.has(key(h))).forEach(h => wall.append(tile(h, key(h)))); return; }
   wall.replaceChildren(...list.map(h => { const k = key(h), e = tiles.get(k); if (e && e.t === h.t) return e.el; const el = tile(h, k); tiles.set(k, { el, t: h.t }); return el; }));
@@ -69,15 +77,21 @@ const NS = 'http://www.w3.org/2000/svg', DIR = [0, 1, 2, 3, 4, 5, 6, 7].map(b =>
 function lines(h) {
   if (h.ls) return h.ls; if (h.move) return h.ls = [h.p];
   if (h.seg) { const o = []; for (let i = 0; i < h.seg.length; i += 3) { const x = (h.seg[i] + .5) / 60, y = (h.seg[i + 1] + .5) / 60, d = DIR[h.seg[i + 2]]; o.push([[x - d[0], y - d[1]], [x + d[0], y + d[1]]]); } return h.ls = o; }
-  if (h.head) return h.ls = faceLines(model, h.R).map(l => l.map(p => [h.x + p[0] * h.z, h.y + p[1] * h.z]));
+  if (h.pair) return h.ls = h.k.flatMap(body);
+  if (h.head) return h.ls = faceLines(shaped(h.c), h.R).map(l => l.map(p => [h.x + p[0] * h.z, h.y + p[1] * h.z]));
   return h.ls = [h.line || (h.line = ask.unit.map(q => [q[0] * h.k + h.x + 1 / 120, q[1] * h.k + h.y + 1 / 120]))];
+}
+/* a body as few lines: shoulders and trunk, arms, legs, and a ring for the head */
+function body(k) {
+  const J = i => k[i], o = [], run = (...I) => { let r = []; for (const i of I) { if (J(i)) r.push(J(i)); else { if (r.length > 1) o.push(r); r = []; } } if (r.length > 1) o.push(r); };
+  run(9, 7, 5, 6, 8, 10); run(5, 11, 12, 6); run(11, 13, 15); run(12, 14, 16); const h = k[17]; o.push(Array.from({ length: 21 }, (_, i) => [h[0] + h[2] * .82 * Math.cos(i * Math.PI / 10), h[1] + h[2] * Math.sin(i * Math.PI / 10)])); return o;
 }
 const pen = l => 'M' + l.map(p => p[0].toFixed(3) + ' ' + p[1].toFixed(3)).join('L');
 function tile(h, k) {
   const s = shots[h.n], b = document.createElement('button'), im = new Image(), g = document.createElementNS(NS, 'svg'), L = lines(h), d = L.map(pen).join('');
   b.dataset.k = k; b.style.aspectRatio = s.ar; b.setAttribute('aria-label', s.title); im.alt = ''; picture(h).then(u => { if (u) im.src = u; }); g.setAttribute('viewBox', `0 0 ${s.ar} 1`);
   for (const c of ['under', 'lit']) { const l = document.createElementNS(NS, 'path'); l.setAttribute('d', d); l.setAttribute('class', c); if (L.length === 1) l.setAttribute('pathLength', 1); g.append(l); }
-  b.className = (h.move ? 'move' : h.seg ? 'build' : h.head ? 'head' : '') + (h.n >= MINE ? ' yours' : '');
+  b.className = (h.move ? 'move' : h.seg ? 'build' : h.head ? 'head' : h.pair ? 'pair' : '') + (h.n >= MINE ? ' yours' : '');
   if (h.move) { const c = document.createElementNS(NS, 'circle'), a = document.createElementNS(NS, 'animateMotion'); c.setAttribute('r', .035); a.setAttribute('path', d); a.setAttribute('dur', Math.max(1.6, h.len) + 's'); a.setAttribute('repeatCount', 'indefinite'); c.append(a); g.append(c); }
   b.append(im, g); if (h.n >= MINE) { const y = document.createElement('i'); y.textContent = 'Yours'; b.append(y); } b.onclick = () => enter(h); return b;
 }
@@ -135,7 +149,7 @@ function paint() {
   if (!open) return; requestAnimationFrame(paint); const c = over.getContext('2d'); c.clearRect(0, 0, innerWidth, innerHeight); const P = p => [box.x + p[0] * box.h, box.y + p[1] * box.h];
   if (trace) { line(c, trace.map(p => [p.x, p.y]), 4); return; }
   const t = film.currentTime, LL = open.ls.map(l => l.map(P)), L = LL[0];
-  if (!open.move) { const near = open.hold && !open.end ? 1 : Math.max(0, 1 - Math.max(0, Math.abs(t - open.t) - .25) / .4); strokes(c, LL, open.seg ? 2.5 : open.head ? 2 : 4, near); return; }
+  if (!open.move) { const near = open.hold && !open.end ? 1 : Math.max(0, 1 - Math.max(0, Math.abs(t - open.t) - .25) / .4); strokes(c, LL, open.seg ? 2.5 : open.head ? 2 : open.pair ? 3 : 4, near); return; }
   line(c, L, 2, .8); const u = film.classList.contains('on') ? Math.min(1, Math.max(0, (t - open.t) / open.len)) * 15 : 0, i = Math.min(14, Math.floor(u)), f = u - i, q = [L[i][0] + (L[i + 1][0] - L[i][0]) * f, L[i][1] + (L[i + 1][1] - L[i][1]) * f]; line(c, [...L.slice(0, i + 1), q], 5); c.fillStyle = LINE; c.beginPath(); c.arc(...q, 9, 0, 7); c.fill();
 }
 
@@ -149,22 +163,50 @@ function finger(el, start, move, end) {
 const big = r => r && r.length > 4 && span(r.map(p => [p.x, p.y])) > 34;
 let ink = null; const pc = pad.getContext('2d');
 function sizePad() { const d = Math.min(devicePixelRatio || 1, 2), w = pad.clientWidth, h = pad.clientHeight; pad.width = w * d; pad.height = h * d; pc.setTransform(d, 0, 0, d, 0, 0); padDraw(); }
+/* the faces it can make; each is the look the films' own faces gave the head, and how to know it when it is seen */
+const K = { smile: 0, open: 1, up: 2, down: 3, blink: 4, pucker: 5, frown: 6, inner: 7 };
+const MOODS = [
+  { name: 'Any face', look: [] },
+  { name: 'Smiling', look: [1.05], score: c => c[0] - c[1] * .6, least: .3 },
+  { name: 'Laughing', look: [1, .55], score: c => Math.min(c[0], c[1] * 2.2 + .1) + c[0] * .2, least: .4 },
+  { name: 'Mouth open', look: [0, .95, .3, 0, 0, 0, 0, .3], score: c => c[1] * 1.5 - c[0], least: .22 },
+  { name: 'Scowling', look: [0, 0, 0, 1.05, 0, 0, .75], score: c => c[3] + c[6] * .5 - c[0] * 1.2, least: .45 },
+  { name: 'Eyes lowered', look: [0, 0, 0, 0, 1.15], score: c => c[4] - c[0] * .3, least: .54 },
+  { name: 'Brows raised', look: [0, .1, 1, 0, 0, 0, 0, 1], score: c => (c[2] + c[7]) / 2 - c[0] * .3, least: .4 }];
+let mood = 0, now = Array(8).fill(0), moodStep = 0, moods = null, pairs = [], two = { x: .74, y: .1 }, held = 0, slid = false;
+function shaped(c) { if (!moods || !c || !c.some(v => v > .05)) return model; const v = model.v.map(p => [...p]); moods.w.forEach((w, k) => { const a = c[k] || 0; if (a > .03) for (let i = 0; i < w.length; i++) for (let j = 0; j < 3; j++) v[i][j] += w[i][j] * a; }); return { ...model, v }; }
+function feel(m) { // the head changes its face
+  mood = m; document.querySelectorAll('#moods button').forEach((b, i) => b.setAttribute('aria-pressed', i === m)); const from = [...now], t0 = performance.now(), me = ++moodStep;
+  const go = () => { if (me !== moodStep) return; const u = Math.min(1, (performance.now() - t0) / 260), e = u * (2 - u); now = from.map((v, i) => v + ((MOODS[m].look[i] || 0) - v) * e); padDraw(); if (u < 1) requestAnimationFrame(go); }; go(); turned();
+}
+function moodRow() { const d = 2; $('#moods').replaceChildren(...MOODS.map((m, i) => { const b = document.createElement('button'), c = document.createElement('canvas'); c.width = 48 * d; c.height = 56 * d; const x = c.getContext('2d'); x.scale(d, d); drawHead(x, shaped(m.look), mul(turnY(.25), turnX(0)), 24, 31, 38); b.append(c); b.setAttribute('aria-label', m.name); b.title = m.name; b.setAttribute('aria-pressed', i === mood); b.onclick = () => feel(i); return b; })); }
+/* where the two heads are on the pad; one unit is a pair of shoulders, about 1.4 faces */
+function couple() { const w = pad.clientWidth, h = pad.clientHeight, z = Math.min(h * .42, w * .28), u = z * 1.4; return { z, u, at: [[w / 2 - two.x * u / 2, h * .47 - two.y * u / 2], [w / 2 + two.x * u / 2, h * .47 + two.y * u / 2]] }; }
 let R = mul(turnY(.62), turnX(.08)), face = null; // the head begins turned a little away
 function padDraw() {
   const w = pad.clientWidth, h = pad.clientHeight; pc.clearRect(0, 0, w, h);
-  if (way === 'head') { if (model) drawHead(pc, model, R, w / 2, h * .5, Math.min(h * .47, w * .5)); return; }
+  if (way === 'head') { if (model) drawHead(pc, shaped(now), R, w / 2, (h - 60) * .5, Math.min((h - 60) * .5, w * .5)); return; }
+  if (way === 'love') { if (!model) return; const { z, at } = couple(), side = two.x < 0 ? -1 : 1, far = Math.hypot(two.x, two.y), yaw = Math.max(.5, 1.35 - .3 * Math.max(0, far - .7)), tilt = Math.max(-.5, Math.min(.5, Math.atan2(two.y, Math.abs(two.x) + .4) * .8)), soft = Math.max(0, 1 - far / 1.6);
+    const face = shaped([.75 * soft, 0, 0, 0, .9 * Math.max(0, 1 - far / 1.1)]); [[0, side, 1], [1, -side, -1]].forEach(([i, s, k]) => drawHead(pc, face, mul(turnZ(-s * soft * .12), mul(turnY(s * yaw), turnX(tilt * k))), ...at[i], z)); return; }
   if (ask && ask.kind === 'build' && way === 'photo' && ask.im.naturalWidth) { const z = Math.min(w / ask.ar, h), W = z * ask.ar; pc.drawImage(ask.im, (w - W) / 2, (h - z) / 2, W, z); }
   if (ink) { line(pc, ink.map(p => [p.x, p.y]), 5); return; }
   if (ask && ask.kind === 'line' && way === 'draw') { const u = ask.unit, ux = Math.max(...u.map(p => p[0])), uy = Math.max(...u.map(p => p[1])), z = Math.min((w - 60) / ux, (h - 50) / uy); line(pc, u.map(p => [(w - ux * z) / 2 + p[0] * z, (h - uy * z) / 2 + p[1] * z]), 5); }
 }
 let last = null;
-finger(pad, p => { touched = true; if (way === 'head') last = p; else ink = [p]; padDraw(); }, p => {
-  if (way === 'head') { if (!last) return; const k = 3.4 / Math.min(pad.clientWidth, pad.clientHeight * 1.3); R = mul(mul(turnY((p.x - last.x) * k), turnX((p.y - last.y) * k)), R); last = p; if (!turnTimer) turnTimer = setTimeout(() => { turnTimer = 0; turned(); }, 160); } else ink.push(p); padDraw();
-}, () => { if (way === 'head') { last = null; turned(); return; } const r = ink; ink = null; if (big(r)) seek(r); else padDraw(); });
+finger(pad, p => { touched = true; if (way === 'love') { slid = true; const { at } = couple(), d = at.map(a => Math.hypot(a[0] - p.x, a[1] - p.y)); held = d[0] < d[1] ? -1 : 1; last = p; } else if (way === 'head') last = p; else ink = [p]; padDraw(); }, p => {
+  if (way === 'love') { if (!last) return; const { u } = couple(), q = { x: two.x + held * (p.x - last.x) / u, y: two.y + held * (p.y - last.y) / u }, m = pad.clientWidth / u * .78; if (Math.hypot(q.x, q.y) > .42) two = { x: Math.max(-m, Math.min(m, q.x)), y: Math.max(-1, Math.min(1, q.y)) }; last = p; if (!turnTimer) turnTimer = setTimeout(() => { turnTimer = 0; together(); }, 160); }
+  else if (way === 'head') { if (!last) return; const k = 3.4 / Math.min(pad.clientWidth, pad.clientHeight * 1.3); R = mul(mul(turnY((p.x - last.x) * k), turnX((p.y - last.y) * k)), R); last = p; if (!turnTimer) turnTimer = setTimeout(() => { turnTimer = 0; turned(); }, 160); } else ink.push(p); padDraw();
+}, () => { if (way === 'love') { last = null; together(); return; } if (way === 'head') { last = null; turned(); return; } const r = ink; ink = null; if (big(r)) seek(r); else padDraw(); });
 document.querySelectorAll('#ways button').forEach(b => b.onclick = async () => {
   touched = true; ink = null; const w = b.dataset.w; if (w === 'photo') { $('#file').click(); return; } walk(w);
   if (w === 'draw') { if (ask && ask.kind !== 'line') { ask = null; asked++; found = []; moved = []; waiting = new Set(); wall.replaceChildren(); shownKeys = ''; note.textContent = 'Draw any line.'; } sizePad(); return; }
-  document.body.classList.add('asked'); note.textContent = 'Turn the head.'; requestAnimationFrame(sizePad); try { if (!face) face = Promise.all([get('head.json'), get('heads.json'), set]); const [m, f] = await face; model = m; if (!heads.length) heads = f.map(q => ({ n: q[0], j: q[1], f: q[2], t: q[3], x: q[4], y: q[5], h: q[6], z: q[7], R: [q.slice(8, 11), q.slice(11, 14), q.slice(14, 17)] })); if (way === 'head') { sizePad(); turned(); } } catch (_) { face = null; note.textContent = 'The head did not load. Please try again.'; }
+  document.body.classList.add('asked'); note.textContent = ''; requestAnimationFrame(sizePad);
+  try {
+    if (!face) face = Promise.all([get('head.json'), get('heads.json'), get('moods.json'), get('pairs.json'), set]); const [m, f, x, p] = await face; if (!model) { model = m; moods = x; moodRow(); }
+    if (!heads.length) heads = f.map(q => ({ n: q[0], j: q[1], f: q[2], t: q[3], x: q[4], y: q[5], h: q[6], z: q[7], R: [q.slice(8, 11), q.slice(11, 14), q.slice(14, 17)], c: q.slice(17, 25) }));
+    if (!pairs.length) pairs = p.map((q, i) => ({ n: q[0], j: q[1], f: i, t: q[2], x: q[3], y: q[4], v: q[5], s: q[6], k: q[7] }));
+    if (way === 'head') { sizePad(); turned(); } else if (way === 'love') { sizePad(); together(); }
+  } catch (_) { face = null; note.textContent = 'That did not load. Please try again.'; }
 });
 finger(view, p => { trace = [p]; }, p => trace && trace.push(p), () => { const r = trace; trace = null; if (big(r)) { shut(); touched = true; seek(r); } });
 $('#back').onclick = shut; addEventListener('keydown', e => { if (e.key === 'Escape' && open) shut(); if (way === 'head' && !open && /^Arrow/.test(e.key)) { const a = .12; R = mul(e.key === 'ArrowLeft' ? turnY(-a) : e.key === 'ArrowRight' ? turnY(a) : turnX(e.key === 'ArrowUp' ? -a : a), R); padDraw(); turned(); e.preventDefault(); } }); addEventListener('resize', () => { sizePad(); fit(); });
@@ -176,5 +218,5 @@ async function begin() {
   if (touched) return; ink = null; seek(pts);
 }
 load().catch(() => { note.textContent = 'The film did not load. Please open this again.'; }); begin();
-if (location.hash === '#test') window.__t = { get state() { return { note: note.textContent, tiles: wall.children.length, here, left: waiting.size, way, heads: heads.length, mine: mine.length, books: books.size, names: [...wall.children].slice(0, 6).map(b => b.getAttribute('aria-label') + (b.className ? ' ~' + b.className.trim() : '')) }; } };
+if (location.hash === '#test') window.__t = { get state() { return { note: note.textContent, tiles: wall.children.length, here, left: waiting.size, way, heads: heads.length, pairs: pairs.length, two, mood, mine: mine.length, books: books.size, names: [...wall.children].slice(0, 6).map(b => b.getAttribute('aria-label') + (b.className ? ' ~' + b.className.trim() : '')) }; } };
 }
