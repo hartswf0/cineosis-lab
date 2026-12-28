@@ -12,15 +12,16 @@ const useMotion=async()=>motion||(motion=await api.motion());
 const message=(txt,delay=3100)=>{clearTimeout(note);$('message').textContent=txt;$('message').hidden=false;note=setTimeout(()=>$('message').hidden=true,delay)};
 const getText=()=> $('query').value.trim();
 function sync(){
- const u=new URL('./',location.href);u.searchParams.set('id',shot(q).id);
+ const u=new URL('compare.html',location.href);u.searchParams.set('id',shot(q).id);
  if(mode!=='browse')u.searchParams.set('mode',mode);
  if(B()!=null)u.searchParams.set('b',shot(B()).id);
+ if(mode==='picture'&&['flow','heat','shape'].includes(qs.get('from')))u.searchParams.set('from',qs.get('from'));
  if(getText())u.searchParams.set('q',getText());
  if(group>=0)u.searchParams.set('g',group);
  if(only!=='all')u.searchParams.set('only',only);
  if(rights!=='all')u.searchParams.set('rights',rights);
  if(kin())u.searchParams.set('t',at);
- history.replaceState(null,'',u)
+ history.replaceState(null,'',u);const visual=new URL('./',location.href);visual.search=u.search;visual.searchParams.set('view','focus');if(u.searchParams.has('from'))visual.searchParams.set('mode',u.searchParams.get('from'));$('spatial').href=visual
 }
 function save(){
  trail.push({q,mode,at,group,only,rights,text:getText(),b:B()!=null?shot(B()).id:null});
@@ -141,7 +142,7 @@ function pair(go=false){
  stop();pos=0;const b=B(),a=shot(q),trackA=track(q);
  display(panes[0],q);display(panes[1],b);
  const valid=b!=null||mode==='browse';
- $('heading').textContent=mode==='browse'?a.group+' · '+(a.year||'Undated'):kin()?'One second':'Picture match';
+ $('heading').textContent=mode==='browse'?a.group+' · '+(a.year||'Undated'):kin()?'One second':mode==='picture'&&qs.has('from')?'Compare clips':'Picture match';
  $('use').textContent=mode==='browse'?'Find similar':'Use B as A';$('use').disabled=!valid;
  $('next').textContent=mode==='browse'?'Next shot':'Next B';$('next').disabled=list.length<2;
  $('match').href=a.match>=0?'../match/?id='+a.id:'../match/';
@@ -197,6 +198,15 @@ function choose(j){
 function render(results,evaluated=null){
  list=results;
  const want=mode==='browse'?q:catalog.byId.get(selection);
+ // Keep a chosen ICARO candidate even when another shot from its film
+ // wins the one-per-source picture comparison.
+ if(mode==='picture'&&['flow','heat','shape'].includes(qs.get('from'))&&want!=null&&want!==q&&
+   !getText()&&group===-1&&rights==='all'&&only==='all'&&!list.some(x=>x[0]===want)){
+  const f=catalog.family[catalog.rows[want][1]];
+  const off=list.findIndex(x=>catalog.family[catalog.rows[x[0]][1]]===f);
+  if(off>=0)list.splice(off,1);
+  list.unshift([want,0,0,null])
+ }
  rank=Math.max(0,list.findIndex(x=>x[0]===want));selection=null;
  if(mode==='browse'&&list.length&&list[rank][0]!==q){q=list[rank][0];at=0}
  $('stat').textContent=list.length?(mode==='browse'?n(list.length)+(list.length===1?' shot':' shots'):n(list.length)+' films · '+n(evaluated)+' shots'):'No matches · clear filters';

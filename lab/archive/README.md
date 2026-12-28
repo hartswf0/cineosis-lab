@@ -40,6 +40,25 @@ The first argument to motion.py can also be a directory containing the published
 
 ## Checks
 
-The wall registers 36,840 IDs. The general Markov composer adds the full Odyssey pool by default and preserves explicit collection requests. For an unchanged Markov pool use SH.load({libraryOnly:true}) before first load. Historical edits use their stored source IDs and timing. No migration of stored edits is required. The public archive player is muted. ICARO Match uses its own sound bank from the existing Schism directory.
+The wall registers 36,840 IDs. The general Markov composer adds the full Odyssey pool by default and preserves explicit collection requests. For an unchanged Markov pool use SH.load({libraryOnly:true}) before first load. Historical edits use their stored source IDs and timing. No migration of stored edits is required. The Compare player and full clips are muted. Visual search has optional audio on ICARO frame sheets. ICARO Match uses its own sound bank from the existing Schism directory.
 
 The shot index is measured and reproducible. Device testing used Chromium at phone and desktop viewport sizes. No complete human viewing pass or item-level license clearance is implied.
+
+
+## Visual search
+
+Open `lab/archive/` to start from an eye, or pass the shot ID, for example `?view=focus&id=f6076ebb-7c18-5dba-bb23-d27478b7aad3&mode=flow`. Visual searches accept picture, motion, schism, flow, heat and shape. In the two motion modes, t is a zero-based offset in sixths of a second. Old links with explicit pairs, filters or time searches continue to open `compare.html`. The menu also links there. Pins and scale live in the browser on this device. Share copies the current search. Export writes a JSON list of kept shots with original IDs and positions.
+
+The overview has 120 groups. A first pass centers the original normalized picture vectors, builds spherical clusters and orders them by neighboring centroids. All 36,840 rows are reachable. Within each group a different source folder comes first where possible. Thumbnails are chosen near the centers with preference for local stills, public-domain labels and ICARO measurements. The overview rearranges the first 24 groups for visual variety. The opening picture and that arrangement are editorial choices. Results are computed without object names.
+
+The 32 nearest cross-film picture IDs for each row are stored in near.bin, row major little-endian uint16. On the opening overview the side cards prefer locally packed results from the top 24. Matches preserves rank. Full picture, motion and Schism queries use search.js in a Web Worker. Flow, Heat and Shape use separate 512-byte slices from the ICARO tune.bin. The ICARO composites cover three seconds. The active diagram and the small tiles show the largest panel of each composite. These searches do not substitute an appearance vector when measurements are absent. A plus badge marks a measurement preview from a related shot. Tapping it asks the viewer to choose an eligible image. bridge.bin has two little-endian uint16 indices per shot, one into measured motion and one into ICARO. The chooser then expands the set, requiring a tap before changing the focus.
+
+Run these commands after rebuilding the shared archive. NumPy and Pillow are required. Keep the checked-in index for an exact restoration, because different BLAS or image codec versions can change boundaries, ties or compressed bytes.
+
+```sh
+python lab/archive/constellations.py
+python lab/archive/make_thumbs.py
+python lab/archive/verify_visual.py
+```
+
+The verifier checks the partition, cross-film exclusions, both binary hashes, ICARO ID order, linked measurement eligibility, and sampled rankings against fresh full comparisons. Thumbnails in the four WebP sheets are previews of existing Lab stills and ICARO diagnostic boards. No added footage, reflection or object annotation is needed. Frame-sheet previews use the original orientation and 12 fps cadence. The 16 source audio excerpts are marked on playback. The others use synthesized noise shaped by levels or motion. Source labels remain provisional.
