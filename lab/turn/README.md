@@ -21,6 +21,7 @@ Rules: crop only. No shot is rotated, mirrored, slowed, zoomed or dissolved.
 - `LEDGER.md` every shot, its film, maker, rights statement and source page
 - `verify.json` measurements of the finished file
 - `authored.json` choices made by hand: fixed and pinned shots, and every refused shot with the reason
+- `hi/` four shots re-taken from the archive's larger originals; `render.py` uses these in place of the small clips
 - `index/` the measured pool the cut is chosen from
 
 Rebuild the cut from this folder (`mkdir media`; clips download as needed):
@@ -44,12 +45,13 @@ Rebuild the cut from this folder (`mkdir media`; clips download as needed):
 - The next cut was preferred to that one (about 90% sure). Escalation, the jam, the release and the sound structure were met. The single sweep was only partly met.
 - After the weak shots it named were replaced, the cut was preferred again in a blind comparison (about 65% sure). The sweep was still only partly met.
 - Three shots with faces were then replaced on that reviewer's advice. **This last change was measured and looked at by its maker, but not reviewed again.**
+- The four sharper shots came after that. Framing, length and sound are the same, and every other frame is unchanged apart from compression. They were measured and looked at by the maker only.
 
 **Unknown**: nobody has watched the film at speed or listened to it. Whether the two-frame passage truly fuses into one moving hand is for an eye to say.
 
 ## Limits
 
-- The clips are small (mostly 320×240) and enlarged to 960×720, so the picture is soft.
+- Most clips are small (320×240) and enlarged to 960×720, so the picture is soft. The noon clock, one pair of chimneys, the man and the sea come from larger originals (512×384 and 720×480) and are visibly sharper than the shots around them.
 - "Public domain" is what the archive's pages say, not legal clearance.
 - The opening clock is placed at noon by hand; the line measure is pulled off it by the rest of the dial and reads about 17° out. The windmill at 0:12 reads 15° out.
 - A few films appear twice, in different shots: Berlin: Symphony of a Great City; Eagle Has Landed: The Flight of Apollo 11; This Is My Railroad (Part I); Town Day 2014; Friendship Seven.

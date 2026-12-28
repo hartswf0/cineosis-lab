@@ -6,6 +6,8 @@ Rights column: the status each film carries on its movingimagearchive.com page (
 
 Transforms: crop only. No shot is mirrored, rotated, slowed, zoomed or retimed. Sources faster or slower than 24 fps are sampled to 24 at their own speed.
 
+Larger originals: four shots (the noon clock, one pair of chimneys in the jam, the man, the sea) take their picture from the archive.org originals instead of the 320x240 clips, at the same moment and framing: BERLIN.AVI (512x384) and gov.archives.arc.45021.mpeg (720x480 interlaced; its 24 film frames a second were recovered from the 30 of the video). Their sound is unchanged.
+
 Tick: Freesound 170445, TicTac of a wall clock, CC0 (https://freesound.org/s/170445/), used at 100 ms or less per tick.
 
 Sound under the picture is each shot's own track, except: the hiss of one old optical track runs under the ticks, so the first true silence is the man's; the sound jams with the line: one 83 ms grain of the last shot, repeated; the sea is heard under the turning bar before it is seen; the man's own track (voices) is left out.

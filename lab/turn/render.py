@@ -6,7 +6,7 @@ Sound: each shot's own track under its own picture, levelled, plus one recorded 
 import cv2, json, os, subprocess, sys, urllib.request, numpy as np, hashlib
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import line
-SR = 48000
+SR = 48000; HI = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hi')     # pictures re-taken from the archive's larger originals, same moment and framing
 def media(s, d):
     p = os.path.join(d, s['id']+'.mp4')
     if not os.path.exists(p):
@@ -19,7 +19,7 @@ def title(s, size):
     return [z if k < 14 else g for k in range(s['dur'])]
 def frames(s, d, fps, size):
     if s['id'] == 'title': return title(s, size)
-    c = cv2.VideoCapture(media(s, d)); sf = c.get(5) or 25; o = []; i = 0; f0 = int(round(s['src_in']*sf)); want = [f0+int(k*sf/fps+1e-6) for k in range(s['dur'])]; k = 0; last = None
+    h = os.path.join(HI, s['id']+'.mp4'); c = cv2.VideoCapture(h if os.path.exists(h) else media(s, d)); sf = c.get(5) or 25; o = []; i = 0; f0 = int(round(s['src_in']*sf)); want = [f0+int(k*sf/fps+1e-6) for k in range(s['dur'])]; k = 0; last = None
     while k < len(want):
         ok = c.grab()
         if not ok: break
