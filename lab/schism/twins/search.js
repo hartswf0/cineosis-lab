@@ -1,4 +1,4 @@
-importScripts('engine.js')
+importScripts('engine.js?v=2')
 let promise
 async function boot(db){
  const parts=await Promise.all(Array.from({length:db.parts},async(_,i)=>{

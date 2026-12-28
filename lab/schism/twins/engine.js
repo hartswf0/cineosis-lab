@@ -1,7 +1,7 @@
 /* Shared by the director and the on-device search worker. All positions are
    ticks of 1/6 second. The scoring layer sees only samples and source groups. */
 const Engine=(()=>{
-let db,F,groups,pool,breaks;
+let db,F,groups,pool,breaks,relaxed;
 const clamp=(x,l=0,r=1)=>Math.min(r,Math.max(l,x)),abs=Math.abs,hyp=Math.hypot
 const scales=[20,20,120,120,32,32,32,32,22,420,120,270,120,120]
 function init(meta,data){
@@ -19,7 +19,7 @@ function init(meta,data){
  for(let i=0;i<N;i++)for(let j=0;j<24;j++){
   let v=data[i*74+50+j];L[i*48+2*j]=(v>>4)/15;L[i*48+2*j+1]=(v&15)/15
  }
- pool=[];groups=[];breaks=new Uint32Array(N+1)
+ pool=[];groups=[];relaxed=new Map();breaks=new Uint32Array(N+1)
  for(let c of db.clips){
   for(let j=0;j<c.len;j++){
    let n=c.off+j, k=n*62, delta=F[k+9],rel=F[k+10]
@@ -36,9 +36,27 @@ function init(meta,data){
   groups.push(c.source)
   let opts=[],min=Math.min(8,c.len)
   if(min<5)continue
+  // A fast, continuous movement can trip the cut detector on every
+  // window. If this removes a whole transfer, recheck against the
+  // typical change in that transfer and retain one-second spans.
+  let usable=false
+  for(let k=c.off;k<=c.off+c.len-min;k++)if(breaks[k+min]===breaks[k]){usable=true;break}
+  if(!usable){
+   const local=new Uint32Array(c.len+1)
+   relaxed.set(i,local)
+   const base=c.off,changes=[]
+   for(let j=base;j<base+c.len;j++)changes.push(F[j*62+9])
+   const mid=changes.sort((a,b)=>a-b)[Math.floor(c.len/2)]
+   const threshold=clamp(1.65*mid+.025,.115,.20)
+   for(let j=base;j<base+c.len;j++){
+    const delta=F[j*62+9],rel=F[j*62+10]
+    const hard=delta>.20||delta>threshold&&rel<.45
+    local[j-base+1]=local[j-base]+(+hard)
+   }
+  }
   // Score every legal onset at different time scales, keep distinct peaks.
-  for(let d of [...new Set([min,12,16,21,26])])for(let t=0;t+d<=c.len;t++){
-   if(breaks[c.off+t+d]!==breaks[c.off+t])continue
+  for(let d of (usable?[...new Set([min,12,16,21,26])]:[6,8,12,16,21]))for(let t=0;t+d<=c.len;t++){
+   if(!legal(i,t,d))continue
    let act=0,contrast=0,conf=0,mass=0,max=0,diff=0,power=0,tear=0,drift=0,dim=0
    for(let j=0;j<d;j++){
     let p=(c.off+t+j)*62,e=F[p+8],h=F[p+9]
@@ -49,6 +67,7 @@ function init(meta,data){
    let interest=.22*clamp(v/1.1)+.21*clamp(sd/.65)+.21*clamp(mass/(act+.12))+.17*clamp((ct-.07)/.17)+.12*clamp(q/.55)+.07*clamp(diff/d/.055)
    interest-=.28*clamp((tear-.12)/.14)+.25*dim/d+.13*clamp((drift/d-1.3)/2)+.16*clamp((.25-q)/.22)
    if(t===0||t+d===c.len)interest-=.015
+   if(!usable)interest-=.12
    if(d<11)interest-=.045
    if(v<.065||ct<.06||q<.12)interest-=.4
    opts.push({i,t,d,s:interest})
@@ -140,7 +159,7 @@ function score(a,b,m,details=false){
  let rel=[f/3,abs(l/3),pulse,h/3-.26*r/3,seam,b.s||0,ab/Math.sqrt(aa*bb)]
  let w=weights[m],total=0
  for(let k=0;k<7;k++)total+=rel[k]*w[k]
- if(details)return {total,rel,w,shape,dir,opposition:[a.ph,b.ph].map(ph=>ph.map(z=>Array.from(z.slice(110,116)))),negative:l<0,dx:y[2]-x[2],dy:y[3]-x[3],conf:Math.min(x[10],y[10]),speed:[x[8],y[8]],energy:[a.ph.map(v=>v[8]),b.ph.map(v=>v[8])]}
+ if(details)return {relaxed:(relaxed.has(a.i)||relaxed.has(b.i))||undefined,total,rel,w,shape,dir,opposition:[a.ph,b.ph].map(ph=>ph.map(z=>Array.from(z.slice(110,116)))),negative:l<0,dx:y[2]-x[2],dy:y[3]-x[3],conf:Math.min(x[10],y[10]),speed:[x[8],y[8]],energy:[a.ph.map(v=>v[8]),b.ph.map(v=>v[8])]}
  return total
 }
 const clean=e=>({i:e.i,t:e.t,d:e.d,s:+(e.s||0).toFixed(5)})
@@ -164,7 +183,7 @@ function rank(e,m,banned=[],next=null,limit=10,exact=true){
  return list.sort((a,b)=>b.s-a.s).slice(0,limit).map(({v,s})=>({...clean(v),fit:s}))
 }
 function legal(i,t,d){
- const c=db.clips[i];return t>=0&&d>=6&&t+d<=c.len&&breaks[c.off+t]===breaks[c.off+t+d]
+ const c=db.clips[i],a=relaxed.get(i);return t>=0&&d>=6&&t+d<=c.len&&(a?a[t]===a[t+d]:breaks[c.off+t]===breaks[c.off+t+d])
 }
 function vectors(e){
  let pos=(db.clips[e.i].off+e.t)*62,z=[]

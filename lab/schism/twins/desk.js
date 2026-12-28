@@ -15,7 +15,7 @@ function status(){
  set('status',ready?db.clips.length.toLocaleString('en-US')+' clips · '+total.toLocaleString('en-US')+' events':ready===false?'Indexing motion…':'Search offline · retry')
 }
 function initWorker(){
- ready=false;status();worker?.terminate();worker=new Worker('search.js')
+ ready=false;status();worker?.terminate();worker=new Worker('search.js?v=2')
  worker.onerror=fail
  worker.onmessage=({data:d})=>{
   if(d.type==='error')return fail()
@@ -278,7 +278,11 @@ function message(why){
   let values=pair().map(e=>e.motion.reduce((s,t)=>s+t[7],0)/e.d)
   if(values.every(v=>v<-.35)||values.every(v=>v>.35)){
    text=values[0]<0?'Both frames pull inward':'Both frames open outward'
+   let ratio=Math.abs(values[1]/values[0])
+   if(ratio>1.25)text=values[0]<0?'The inward pull grows':'The outward push grows'
+   if(ratio<.8)text=values[0]<0?'The inward pull eases':'The outward push eases'
    detail='Radial flow '+values.map(v=>(v>0?'+':'')+v.toFixed(2)).join(' to ')+' px per sample.'
+   if(negative&&r[1]>.5)tail='Light and dark reverse.'
   }
  }
  if(k===2&&r[2]>.5){
@@ -286,17 +290,24 @@ function message(why){
   if(energy.every(e=>e[0]<e[1]&&e[1]<e[2]))text='Both movements build'
   detail='Speed by third, '+energy.map(e=>e.map(v=>v.toFixed(1)).join(' / ')).join(' and ')+'.'
   tail='Pixels per sample.'
+  if(energy.every(e=>e[0]>e[1]&&e[1]>e[2])){
+   const drops=energy.map(e=>Math.round(100*(1-e[2]/e[0])))
+   const reset=speed[1]-speed[0]
+   text=reset>.5?'Speed returns at the cut':'Both movements slow'
+   detail='Speed falls '+drops[0]+'% and '+drops[1]+'% from first third to last.'
+   tail='At the cut, '+speed.map(q=>q.toFixed(1)).join(' to ')+' px/sample.'
+  }
  }
  
  if(k===1&&r[1]>.5){
-  text=negative?'Light and dark trade places':'The framing rhymes'
+  text=negative?'Light and dark trade places':r[2]>.72?'Framing and pace align':r[2]<.15?'Framing holds as pace shifts':'The framing rhymes'
   detail=(negative?'Inverted':'Shared')+' contrast scores '+Math.round(r[1]*100)+' across three phases.'
  }
  return [text,detail+' '+tail]
 }
 function evidence(){
  let v=results[option],why=v.why
- set('kind',names[focus]+' search · '+(sync?'phase sync':'real time'))
+ set('kind',names[focus]+' · '+(why?.relaxed?'Check for edits':sync?'Phase sync':'Real time'))
  if(explorer)set('option','Twin '+(option+1)+' of '+results.length);else set('option',option?'Take '+option+' of '+(results.length-1):'Current cut')
  set('rank',results.length>1?(explorer?'Local fit '+(why.total*100).toFixed(1):option?'Local fit '+(why.total*100).toFixed(1)+' / was '+(results[0].why.total*100).toFixed(1):'Swipe the picture for other takes'):ready===null?'Tap status to retry':'Finding alternatives…')
  for(let id of ['minus','plus'])$(id).disabled=results.length<2
@@ -447,6 +458,7 @@ function info(sources){
    for(let [title,url] of [['Record',r.link],['Clip',r.url+'#t='+e.t/6],['Rights',r.rights]])if(/^https?:/.test(url||'')){let el=add('a',title);el.href=url;el.target='_blank';el.rel='noopener'}
   }
   if(w){
+   if(w.relaxed)add('p','Check for an internal edit. This pair includes a transfer with unusually frequent changes, screened a second time against its own typical movement.')
    add('h3','What drove this match')
    add('pre',['Flow','Form','Pulse','Heat & speed','Join','Activity','Relations'].map((n,i)=>n.padEnd(14)+Math.round(w.rel[i]*100).toString().padStart(4)+' × '+w.w[i].toFixed(2)+' = '+(w.rel[i]*w.w[i]*100).toFixed(1)).join('\n')+'\n\nLocal fit '+(100*w.total).toFixed(1))
    add('p','Motion at the join changes from '+w.speed[0].toFixed(2)+' to '+w.speed[1].toFixed(2)+' pixels per sample on the 80 × 60 grid. Mean flow reliability on the weaker side is '+Math.round(100*w.conf)+'%.')
