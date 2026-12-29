@@ -23,11 +23,14 @@ Look only works when someone (or something with a front, like a car) is in the p
 
 - **% real**. Line: 64 stitches; one holds if there is a clear edge there running the same way and its neighbours hold too. A straight line has no shape of its own (hundreds of pictures would hold one at 100%), so the plainer a line is, the more its place, length and two ends count: stitches come undone where the edge sits elsewhere or runs on past yours. Move: how closely the path and its pace agree. Look: how many degrees apart (0 is 100%, 24 is 50%), or how strongly the face shows it. Two: how alike the gap between the heads is. Whole: likeness, scaled so that a chance pair falls under half. These are measures of shape, not of meaning.
 
+**The film**: at the end the thread is cut into a short film. Each old clip plays, your line is drawn on it, the next clip plays inside the line, and the line opens until that clip fills the frame. Every cut is on a beat. Three tunes are played by the page itself, with the height of your line as the melody; one is a recording; or use a song of your own, whose beat is found in the browser. It saves as an mp4 made on your own device (or, on older browsers, recorded as it plays) and nothing is uploaded.
+
 **Your own pictures** are read in the browser and kept in it (IndexedDB). They are never sent anywhere, and rooms and dares cannot carry them. A film gives 2 to 9 stills, and up to 14 seconds of it are watched for movement. Faces are read with MediaPipe, which is fetched from this folder (`face/`, about 14 MB) the first time you add something.
 
 Rooms connect phones directly (WebRTC). The free public PeerJS server only introduces them. Names, pulls and points go between the players' phones; nothing is stored. Some strict networks block this.
 
-- `app.js`: the table and the turns. `tricks.js`: who is there, tricks, twists, the match cut and the film at the end. `needles.js`: the five ways of asking. `games.js`: the four games and the patches. `own.js`: your pictures. `score.js`: points. `net.js`: rooms.
+- `app.js`: the table and the turns. `tricks.js`: who is there, tricks, twists, and the match cut. `needles.js`: the five ways of asking. `games.js`: the four games and the patches. `own.js`: your pictures. `score.js`: points. `net.js`: rooms.
+- `movie.js`: the film and saving it. `tune.js`: the tunes and finding the beat. `mux.js`: [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) 5.2.2, MIT licence, © 2023 Vanilagy; loaded only when a film is saved. `polka.mp3`: 42 seconds of “Pixel Peeker Polka – faster” by Kevin MacLeod (incompetech.com), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), shortened.
 - `worker.js`, `find.js`, `edges.js`, `lines.js`, `whole.js`: the search. `shapes.js`: movements and heads. `eyes.js`, `track.js`: watching your own film.
 - `v/N.bin`: one clip and its stills in one file. `edges*.bin`, `tones*.bin`: every still. `ways.json`: faces, pairs, things and movements. `films.json`: titles, years, sources.
 - `peer.js` is PeerJS 1.5.5 and `qr.js` qrcode-generator, both MIT. `face/` is MediaPipe Tasks Vision (Google, Apache 2.0).
