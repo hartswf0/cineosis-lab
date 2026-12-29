@@ -1,0 +1,3 @@
+/* misses: first is free, then each takes a turn; glasses once a reel; three films */
+const g=require('./g.js'),L=g.L;process.env.URL='http://localhost:8801/';g('ms','phone',async t=>{await t.go();await t.draw(L.circle);await t.phase('pick');await t.w(900);await t.S();await t.p.evaluate(()=>{REELS[0]=100});await t.pick(0);await t.p.waitForSelector('.clip',{timeout:15000});await t.w(900);await t.p.click('.clip');await t.phase('draw');await t.w(300);
+const st=()=>t.p.evaluate(()=>[runLeft(),G.run.hearts,phase,$('#say').textContent,$('#hint').textContent].join(' | '));for(let i=0;i<7;i++){await t.p.evaluate(()=>{missed(me(),[[.2,.2],[.6,.7]],spell)});await t.w(400);console.log(i,await st());await t.w(3400)}console.log(await st());await t.S()},{game:'run'})

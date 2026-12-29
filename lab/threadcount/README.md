@@ -1,5 +1,21 @@
 # Thread Count
 
+Draw a line on a picture. The game finds the same line in 1,382 shots from 874 old films, and in your own photos and films. Three films have it. Tap one: you get its points, and you draw on it next.
+
+**The game (what opens)**
+- Eight reels. The targets are 500, 900, 1,400, 2,100, 3,000, 4,200, 5,800 and 7,800 points. You have 4 turns in each reel.
+- While you draw, the page shows how many films still have the line. A longer line gets more points. If no film has it, your streak ends. After reel 1, the second miss in a reel, and each miss after it, also uses 1 turn.
+- 2 hearts. If you have no turns left, you lose 1 heart and get 2 more turns.
+- If the line follows a real edge, you get 2 times the points.
+- After each reel, three films play and show three rewards: a line goes round a clock and the points double. Tap one. The rewards are a round line, a straight line, a sharp corner, a person, and 1 more heart. A hand then draws that shape once on the next picture, and its sign lights up when your line has the shape. `cards.json` holds the films for this.
+- Somebody wears glasses: tap the face to find faces that look the same way. Once in each reel.
+- The music opens up with the streak. Each reel has a new song and a new colour.
+- *Play with friends*: share one phone, or use your own phones.
+
+The words on screen follow Simplified Technical English: short, active, one instruction in a sentence.
+
+**The older games** are still here, with all five needles: add `?game=quilt`, `?game=snaps`, `?game=wander` or `?game=thread` to the address. The rest of this page is about them and about how it all works.
+
 One picture, five needles. Whatever you ask with a needle is looked for in 1,382 shots from 874 old films, and in your own photos and films. The best five (six on a wide screen) come to the table, sewn together. You pick one: it gives its points, and it is the next picture to pull from.
 
 **Needles**
@@ -15,7 +31,7 @@ Look only works when someone (or something with a front, like a car) is in the p
 
 **Tricks** multiply a pull, up to x15: match cut, eyeline, shot/reverse shot, close-up, flashback, flash forward, into colour, montage, Kuleshov, full spool. `tricks.js` has the rules. The line under the title says which one is open next.
 
-**Games**: *Eight reels* (three pulls to reach each target or you are out; keep something for your pocket between reels), *Thread* (ten pulls), *Quilt* (nine patches that each want something different; fewest pulls wins), *Till it snaps* (asks for 4% more every three links, no repeats, three snaps), *Wander* (no score, no end). Thread can also be passed round one phone (2 to 6, one shared thread), played in a room (2 to 6 phones, same picture for all, best pull leads on, two players on the same film both double), or sent as a dare link.
+**Games**: *Thread* (ten pulls), *Quilt* (nine patches that each want something different; fewest pulls wins), *Till it snaps* (asks for 4% more every three links, no repeats, three snaps), *Wander* (no score, no end). Thread can also be passed round one phone (2 to 6, one shared thread), played in a room (2 to 6 phones, same picture for all, best pull leads on, two players on the same film both double), or sent as a dare link.
 
 **How to play**, at the top right, says it in three steps for the game and the needle in hand. It opens by itself the first time a game is chosen.
 
@@ -29,7 +45,7 @@ Look only works when someone (or something with a front, like a car) is in the p
 
 Rooms connect phones directly (WebRTC). The free public PeerJS server only introduces them. Names, pulls and points go between the players' phones; nothing is stored. Some strict networks block this.
 
-- `app.js`: the table and the turns. `tricks.js`: who is there, tricks, twists, and the match cut. `needles.js`: the five ways of asking. `games.js`: the four games and the patches. `own.js`: your pictures. `score.js`: points. `net.js`: rooms.
+- `app.js`: the table and the turns. `play.js`: the live search, misses, glasses, the band and the rewards. `reels.js`: the eight reels. `tricks.js`: who is there, tricks, twists, and the match cut. `needles.js`: the five ways of asking. `games.js`: the four games and the patches. `own.js`: your pictures. `score.js`: points. `net.js`: rooms.
 - `movie.js`: the film and saving it. `tune.js`: the tunes and finding the beat. `mux.js`: [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) 5.2.2, MIT licence, © 2023 Vanilagy; loaded only when a film is saved. `snd/N.mp3`: the old film's own sound for clip N, cut at the same moment as the clip (made by `make/snd.py`); `quiet` in `films.json` lists the 265 clips that have none, mostly silent films. In the film it plays under the music, muffled through the stroke until the picture opens. `tunes/` and `cov/`: 50 seconds each of seven instrumentals by Cool Radio, from [moto](https://github.com/hartswf0/moto), and their album covers. `tunes/polka.mp3`: 42 seconds of “Pixel Peeker Polka – faster” by Kevin MacLeod (incompetech.com), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), shortened.
 - `turn/`: one still each of 54 people, with where their eyes are (made by `make/spot/people.py` and `turnset.py`). Faces are placed and turned, never warped or blended.
 - `film/`: finished videos. `spot.mp4` is the 30-second ad (code in `make/spot/`); the others came out of the game. `no-circles.mp4` is made by `make/nocircles.js` from three search results that are not kept here.

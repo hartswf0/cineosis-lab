@@ -1,0 +1,4 @@
+const g=require('./g.js'),L=g.L;const [,,tag='fc',size='phone']=process.argv;
+g(tag,size,async t=>{await t.go();await t.w(2500);await t.p.evaluate(async()=>{store('bestrun',1);await Ways.load();begin();for(let i=0;i<4;i++){}window.FN=films.filter(f=>!f.off&&(f.who[0]&1)&&Ways.heads.some(h=>h.n==f.n&&h.j==0&&h.h>.3&&h.R[2][2]>.5)).map(f=>f.n)});
+for(const i of [5,60,120]){await t.p.evaluate(async i=>{await swap(FN[i%FN.length],++spell);await ready()},i);await t.w(1100);await t.S()}await t.show('face');
+const q=await t.p.evaluate(()=>{const f=faceHere();return{x:A.r.x+f.x*A.r.h,y:A.r.y+f.y*A.r.h}});await t.p.mouse.click(q.x,q.y);await t.phase('pick',9000);await t.w(300);await t.S();await t.show('pick');await t.pick(1);await t.w(1500);await t.S();await t.phase('draw|between');await t.show('after')},{game:'run'})
