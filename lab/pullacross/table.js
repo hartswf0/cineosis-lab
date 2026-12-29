@@ -531,9 +531,16 @@ canvas.onpointerdown = (e) => {
   if (!ready || e.button !== 0) return;
   const x = e.clientX,
     y = e.clientY;
+  if (review?.direct && !fingers.size) {
+    const other = where(x, y)?.p;
+    if (other && other !== review.p) endBrowse(false, true);
+  }
   if (review) {
-    if (inside(x, y, cut.g)) pauseHere();
-    else if (review.p && where(x, y)?.p === review.p) stepBrowse(1);
+    const picked = review.p && where(x, y);
+    if (picked?.p && picked.p === review.p) {
+      canvas.setPointerCapture(e.pointerId);
+      inkDown(e, picked);
+    } else if (inside(x, y, cut.g)) pauseHere();
     else if (!review.p) {
       const spare = spareList().find((o) => inside(x, y, o.g));
       if (spare) {

@@ -106,7 +106,7 @@ function reel(side, groupList) {
   }
   return result;
 }
-function startBrowse(target, delta, pick = null) {
+function startBrowse(target, delta, pick = null, direct = false) {
   if (drag || fingers.size || penArmed || atlasOpen) return;
   prepSound();
   const inkTarget = target === 2;
@@ -148,12 +148,13 @@ function startBrowse(target, delta, pick = null) {
     }
     delta = i - s.index;
   }
-  stepBrowse(delta);
+  stepBrowse(delta, direct);
 }
-function stepBrowse(delta) {
+function stepBrowse(delta, direct = false) {
   const s = review;
   if (!s) return;
   stopVoice();
+  s.direct = direct;
   const version = FilmChoice.request(s, delta);
   const h = s.sequence[s.index];
   s.playing = s.step > 1 ? s.playing : !reduce;
@@ -161,13 +162,15 @@ function stepBrowse(delta) {
   dirty = true;
   if (h.original) {
     s.value = s.original;
+    if (s.direct) endBrowse(false, true);
     s.offset = s.target === 1 ? parts[0].len : 0;
     return;
   }
   if (s.timer) clearTimeout(s.timer);
   const fetchShot = () => {
     if (review !== s || version !== s.step) return;
-    const o = h.o && !h.o.failed ? h.o : make(h.k, h.at ?? null);
+    const loaded = h.o || (s.p && adjacentMovie(s.p, h.i));
+    const o = loaded && !loaded.failed ? loaded : make(h.k, h.at ?? null);
     const done = () => {
       if (review !== s || version !== s.step) return;
       FilmChoice.arrive(s, version, o);
@@ -182,7 +185,7 @@ function stepBrowse(delta) {
     else done();
   };
   // A continuous scrub should not queue a download for every passing frame.
-  if (h.o || !delta) fetchShot();
+  if (s.p || h.o || !delta) fetchShot();
   else s.timer = setTimeout(fetchShot, 90);
 }
 function endBrowse(use, silent = false) {
@@ -212,7 +215,8 @@ function endBrowse(use, silent = false) {
     p.obj = o;
     p.loading = p.error = false;
     p.origin = performance.now();
-    p.pulse = 1;
+    p.pulse = s.direct ? 0 : 1;
+    warmEdges(p);
     listening = focusInk = p;
     saveInk();
   } else {
@@ -320,12 +324,15 @@ function makeRail(i) {
   next.onclick = () => start(1);
   let touch = null,
     skip = false;
+  if (i === 2) bindGrip(rail);
   rail.onpointerdown = (e) => {
+    if (i === 2 && !review) return;
     e.target.closest('button')?.setPointerCapture(e.pointerId);
     touch = { x: e.clientX, y: e.clientY };
     skip = false;
   };
   rail.onpointerup = (e) => {
+    if (i === 2 && !review) return;
     if (touch && Math.abs(touch.x - e.clientX) > 28 && Math.abs(touch.y - e.clientY) < 32) {
       skip = true;
       start(Math.sign(touch.x - e.clientX));
@@ -456,7 +463,11 @@ function placeRail(i) {
     ob = i === 2 ? p?.obj : parts[i],
     r = p?.geom || ob?.g;
   const s = review?.target === i ? review : null;
-  const width = p ? Math.min(W - 14, Math.max(220, r?.w || 0), 300) : Math.max(134, r?.w || 0);
+  const width = p
+    ? s && !s.direct
+      ? Math.min(W - 14, Math.max(220, r?.w || 0), 300)
+      : Math.min(W - 12, Math.max(155, r?.w || 0), 230)
+    : Math.max(134, r?.w || 0);
   let left = p ? r?.cx - width / 2 : (r?.x || 0) + ((r?.w || 0) - width) / 2;
   let top = (r?.y || 0) - 45;
   if (p && r) {
@@ -479,7 +490,7 @@ function placeRail(i) {
     (!s &&
       (atlasOpen ||
         penArmed ||
-        fingers.size ||
+        shaping() ||
         drag ||
         review ||
         r.dock ||
@@ -515,11 +526,12 @@ function placeRail(i) {
     b.dataset.color = tint;
     b.style.setProperty('--tint', tint);
   }
-  const key = label + '|' + title + '|' + !!s;
+  const key = label + '|' + title + '|' + !!s + String(!!s?.direct);
   if (b.dataset.text === key) return;
   b.dataset.text = key;
   b.classList.toggle('selected', !!s || !p);
   b.classList.toggle('draft', !!p);
+  b.classList.toggle('compact', !!p && (!s || s.direct));
   const who = b.children[1];
   write(who.firstElementChild, label);
   write(who.lastElementChild, title);
@@ -531,7 +543,7 @@ function placeRail(i) {
         ? 'Return to preview'
         : 'Compare original ' + s.original?.name
       : p
-        ? 'Next match for this shape'
+        ? 'Drag to move this doodle or tap to preview its next match'
         : 'Source details for ' + title,
   );
   who.title = title;
@@ -554,7 +566,7 @@ function updateReader() {
     shownPlay = showPause;
   }
   play.setAttribute('aria-label', (showPause ? 'Pause' : 'Play') + (s ? ' preview' : ' cut'));
-  setHidden(play, atlasOpen || drag || penArmed || (!s?.p && cut.g.dock) || fingers.size || (s && !s.value));
+  setHidden(play, atlasOpen || drag || penArmed || (!s?.p && cut.g.dock) || shaping() || (s && !s.value));
   if (!play.hidden) {
     let y = p.y + p.h - 48;
     if (s?.p && railNodes[2].offsetTop > p.cy) y = Math.min(y, railNodes[2].offsetTop - 46);

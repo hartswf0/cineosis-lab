@@ -91,7 +91,7 @@ function still(k) {
   else i.failed = true;
   return i;
 }
-function cover(k, x, y, w, h) {
+function cover(k, x, y, w, h, target = ctx) {
   const j = tile.get(k),
     i = catalog.rows[k][9];
   if (j != null || i >= 0) {
@@ -100,23 +100,23 @@ function cover(k, x, y, w, h) {
       z = j ?? i,
       b = a.width / n,
       c = a.height / (j != null ? Math.ceil(tile.size / 12) : 30);
-    ctx.drawImage(a, (z % n) * b, ((z / n) | 0) * c, b, c, x, y, w, h);
+    target.drawImage(a, (z % n) * b, ((z / n) | 0) * c, b, c, x, y, w, h);
     return;
   }
   const t = still(k);
   if (t.naturalWidth) {
-    ctx.drawImage(t, x, y, w, h);
+    target.drawImage(t, x, y, w, h);
     return;
   }
-  ctx.fillStyle = '#d8d8ce';
-  ctx.fillRect(x, y, w, h);
+  target.fillStyle = '#d8d8ce';
+  target.fillRect(x, y, w, h);
   if (t.failed && w > 28) {
-    ctx.save();
-    ctx.fillStyle = '#343933';
-    ctx.font = '11px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('#' + k, x + w / 2, y + h / 2 + 3, w - 3);
-    ctx.restore();
+    target.save();
+    target.fillStyle = '#343933';
+    target.font = '11px monospace';
+    target.textAlign = 'center';
+    target.fillText('#' + k, x + w / 2, y + h / 2 + 3, w - 3);
+    target.restore();
   }
 }
 async function pack(i) {

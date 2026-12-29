@@ -167,6 +167,7 @@ function playHit(p, idx, attempt = 0) {
       p.index = j;
     }
     p.pulse = 1;
+    warmEdges(p);
     dirty = true;
     saveInk();
   }
@@ -279,6 +280,7 @@ function inkAudio() {
 function resetFingers() {
   for (const d of fingers.values()) clearTimeout(d.timer);
   fingers.clear();
+  for (const p of forms) pulls.delete(p);
   for (let p of forms) {
     p.open = false;
     p.dx = p.dy = p.z = p.v = 0;
@@ -422,6 +424,8 @@ function inkDown(e, { p, rim, knot }) {
     d.base = p.mate ? Math.hypot(pX(p) - pX(p.mate), pY(p) - pY(p.mate)) : 0;
     forms = forms.filter((q) => q !== p).concat(p);
   }
+  if (review?.p === p) d.inPreview = review;
+  pullStart(d);
   fingers.set(e.pointerId, d);
   dirty = true;
 }
@@ -442,13 +446,15 @@ function inkMove(e) {
     y = e.clientY,
     p = d.p;
   if (!d.moved && Math.hypot(x - d.x0, y - d.y0) < 6) return;
-  d.moved = true;
   dirty = true;
   const dx = x - d.x,
     dy = y - d.y;
   d.x = x;
   d.y = y;
   p.open = false;
+  const sliding = pullMove(d, e);
+  d.moved = true;
+  if (sliding || d.inPreview) return;
   if (d.kind === 'link') {
     if (!p.mate) return;
     p.bowX = x - d.x0;
@@ -478,11 +484,13 @@ function distance(p, q) {
 }
 function inkUp(e, cancel = false) {
   const d = fingers.get(e.pointerId);
+  if (!cancel && d.allowPull && (!d.moved || d.kind === 'slide') && Math.abs(e.clientX - d.x) > 4) inkMove(e);
   fingers.delete(e.pointerId);
   dirty = true;
   const p = d.p;
   clearTimeout(d.timer);
   p.open = false;
+  if (releasePage(d, e, cancel)) return;
   if (cancel) {
     p.path = d.orig;
     keepOnPaper(p, d.ox, d.oy);
@@ -682,7 +690,9 @@ function paintShape(p, now, example = false) {
   brush.clearRect(a - 2, b - 2, skin.width / ratio + 4, skin.height / ratio + 4);
   imprint(brush, p, 0, '#181815');
   brush.globalCompositeOperation = 'source-in';
-  if (o?.img) {
+  const pages = !example && canPull(p) && !p.open && !(p.z > 0.05);
+  if (pages) drawPages(p, now, f, o);
+  else if (o?.img) {
     let j = Math.min(35, o.from + Math.floor(f * o.len));
     let w = Math.max(g.w + 6, ((g.h + 6) * 4) / 3),
       h = w * 0.75;
@@ -710,7 +720,17 @@ function paintShape(p, now, example = false) {
   imprint(ctx, p, 11, '#fff');
   imprint(ctx, p, 7, p.color);
   ctx.drawImage(skin, 0, 0, width, height, a, b, width / ratio, height / ratio);
-  if (!p.open) traceInk(g, f, p.color);
+  if (!p.open && !pulls.has(p)) {
+    ctx.save();
+    if (pages) {
+      const edge = peekSize(g);
+      ctx.beginPath();
+      ctx.rect(g.x + edge + 1, g.y, g.w - 2 * edge - 2, g.h);
+      ctx.clip();
+    }
+    traceInk(g, f, p.color);
+    ctx.restore();
+  }
   if (!example && !review && (p.open || p.error || p.searching || p.loading)) {
     let label = p.error
       ? 'Unavailable · tap for next'
@@ -863,16 +883,19 @@ function paintClay() {
   ctx.restore();
 }
 function inkTick(now, dt) {
+  advancePulls(now);
   let anim = false;
   for (let p of forms) {
     let d = [...fingers.values()].find((d) => d.p === p);
-    p.open = d && d.kind !== 'link' && !d.moved && now - d.began > 290;
+    p.open = d && !d.grip && !d.inPreview && d.kind !== 'link' && !d.moved && now - d.began > 350;
     let delta = Math.min(dt, 0.032);
     p.z ??= 0;
     p.v ??= 0;
     let target = p.open ? 1 : 0;
     p.v = (p.v + (target - p.z) * 365 * delta) * Math.exp(-17 * delta);
     p.z = reduce ? target : p.z + p.v * delta;
+    // Lock the move gesture only once the lift has actually been drawn.
+    if (p.open && p.z > 0.15) d.lifted = true;
     for (let key of ['dx', 'dy', 'pulse', 'bowX', 'bowY']) {
       if (key.startsWith('bow') && d?.kind === 'link') continue;
       p[key] = (p[key] || 0) * Math.exp(-dt * 13);
