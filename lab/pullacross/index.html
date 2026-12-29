@@ -10,18 +10,78 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;overflow:hidden;overscroll-behavior:none;background:#f8f7f2;color:#151614;font:15px Arial,sans-serif;user-select:none;-webkit-user-select:none}
 canvas{width:100%;height:100%;position:fixed;inset:0;touch-action:none;cursor:grab;outline:none;-webkit-touch-callout:none}canvas:active{cursor:grabbing}
-output{position:fixed;left:50%;transform:translateX(-50%);max-width:94vw;width:max-content;text-align:center;bottom:50%;font-size:clamp(12px,1.45vw,15px);line-height:1.26;font-weight:600;letter-spacing:-.1px;background:#171915ee;color:white;border-radius:18px;padding:7px 14px;pointer-events:none;transition:opacity .25s;box-shadow:0 2px 10px #0001}
+output{position:fixed;left:50%;transform:translateX(-50%);max-width:94vw;width:max-content;text-align:center;bottom:50%;font-size:clamp(12px,1.45vw,15px);line-height:1.26;font-weight:600;letter-spacing:-.1px;background:#171915ee;color:white;border-radius:18px;padding:7px 14px;pointer-events:none;transition:opacity .17s;box-shadow:0 2px 10px #0001}
 #sound{position:fixed;bottom:env(safe-area-inset-bottom);right:4px;background:transparent;color:transparent;border:0;width:50px;height:50px;touch-action:manipulation}
 button:focus-visible{outline:3px solid #117cc7}
 #space{height:env(safe-area-inset-bottom)}
 </style>
-<canvas tabindex="0" aria-label="Pullacross. Slide a filmstrip to trim or drag it into the cut. Draw an open stroke to find a clip. Draw lets you trace over a picture. Drag shapes together and slice across their join to cut. Slash through one shape to split its frames. Drop a shape onto either source or half of the cut. Undo reverses edits. Hold Undo to redo. Tap a shape to change clips. Pull two together and stretch. Tap the join to edit. Drag pictures together to align their motion. Stretch the colored bands between the sources and the cut. Slide a trim edge. Tap the bottom filmstrip for the archive. Draw a loop over the cut to keep it. Space pauses, M toggles sound, Escape gathers the pictures."></canvas>
+<canvas tabindex="0" aria-label="Pullacross. Use the arrows beside either film to preview another clip. Use accepts the preview. Cancel keeps the original. Slide a filmstrip to trim or drag it into the cut. Draw an open stroke to find a clip. Draw lets you trace over a picture. Drag shapes together and slice across their join to cut. Slash through one shape to split its frames. Drop a shape onto either source or half of the cut. Undo reverses edits. Hold Undo to redo. Tap a shape to preview another clip. Pull two together and stretch. Tap the join to edit. Drag pictures together to align their motion. Stretch the colored bands between the sources and the cut. Slide a trim edge. Tap Films for the archive. Draw a loop over the cut to keep it. Space pauses, M toggles sound, Escape cancels preview or gathers the pictures."></canvas>
 <div id="space"></div><button id="sound" aria-label="Enable sound"></button>
 <output aria-live="polite">Opening the archive…</output>
+<style>
+[hidden]{display:none!important}
+#controls{position:fixed;inset:0;pointer-events:none;color:#141715;font:600 14px Arial,sans-serif}
+#controls button{pointer-events:auto;touch-action:manipulation;border:0;font:inherit;color:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;min-height:44px;background:none;border-radius:9px;padding:0}
+#controls button:active{background:#0002}
+#controls button:focus-visible{outline:3px solid #1266b4;outline-offset:1px;z-index:4}
+.navigator{display:flex;position:absolute;height:44px;align-items:center;isolation:isolate;pointer-events:auto;touch-action:none;--tint:#ffbe00}
+.navigator:before{content:"";position:absolute;inset:3px 0;background:#fff;border:1.5px solid #181b19;border-radius:11px;z-index:-1}
+.navigator.selected:before{background:var(--tint);border-color:transparent}
+.navigator button.step{width:44px;flex:none}
+.navigator button.step svg{width:21px;height:21px}
+.navigator .who{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;align-items:center;justify-content:center}
+.navigator .who span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:100%;font-weight:bold}
+#controls .navigator .who{font-size:13px}
+#controls .navigator .who small{white-space:nowrap;font:600 10px/1.1 Arial,sans-serif;letter-spacing:0}
+#controls .navigator.draft:before{background:#131714;border-color:white}
+#controls .navigator.draft{color:white}
+#controls .navigator.draft .who small{color:var(--tint)}
+#decision,#normal,#pickSide{pointer-events:auto;position:absolute;display:flex;align-items:center;height:48px;background:#f8f7f2;gap:4px}
+#decision{left:0;padding:0 4px;right:54px}
+#decision button,#pickSide button{padding:0 9px}
+#decision .readout{min-width:0;flex:1;text-align:center;font-size:12px;line-height:16px}
+#decision .readout span,#decision .readout b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:block;max-width:100%}
+#controls button.solid{background:#141715;color:white;padding:0 14px;border-radius:12px}
+#normal{left:4px;right:53px}
+#normal button{flex:none;padding:0 11px}
+#normal #library{flex:1;gap:6px;padding:0 3px}
+#normal svg{width:19px;height:19px}
+#normal #back,#normal #redo{min-width:46px;padding:0 4px}
+#normal #draw{gap:4px}
+#normal #draw[aria-pressed=true]{background:#ffc500;color:#111}
+#controls #playCut{position:absolute;background:#131714e8;border:2px solid #fff;color:#fff;width:44px;height:44px;border-radius:50%}
+#pickSide{left:0;right:0;justify-content:center;border-top:1px solid #20241d;padding:0 7px;gap:4px}
+#pickSide button[aria-pressed=true]{background:var(--tint)}
+#pickSide button{flex:1}
+#controls #shelfExit{position:absolute;left:5px;right:53px;background:#f8f7f2;justify-content:flex-start;padding-left:12px}
+#controls .quiet{position:absolute;height:1px;width:1px;overflow:hidden;clip-path:inset(100%)}
+#controls button.quiet:focus-visible{clip-path:none;width:auto;height:auto;padding:4px 14px;background:white;left:4px;top:4px}
+@media(max-width:365px){#normal button{padding:0 5px;font-size:13px}#normal #draw{padding:0 6px}#normal svg{width:16px}#controls .navigator .who{font-size:12px}#controls #decision button{font-size:13px;padding:0 8px}}
+</style>
+<div id="controls" hidden>
+  <div id="filmRails"></div>
+  <button id="playCut" aria-label="Pause cut"></button>
+  <div id="normal">
+    <button id="library" class="solid" aria-label="Browse archive"></button>
+    <button id="back" aria-label="Undo" title="Undo"></button>
+    <button id="redo" aria-label="Redo" title="Redo"></button>
+    <button id="draw" aria-pressed="false" class="solid"></button>
+  </div>
+  <div id="pickSide" hidden><span>Preview in</span><button style="--tint:#ffbe00">First</button><button style="--tint:#72c6ff">Second</button></div>
+  <button id="shelfExit" hidden></button>
+  <div id="decision" hidden>
+    <button id="cancel">Cancel</button>
+    <div class="readout" aria-live="polite" aria-atomic="true"><b></b><span></span></div>
+    <button id="apply" class="solid">Use</button>
+  </div>
+  <span id="announce" aria-live="polite" class="quiet"></span>
+</div>
+
 <script src="../archive/archive.js"></script>
-<script src="media.js?v=clay3"></script>
-<script src="clay.js?v=clay3"></script>
-<script src="ink.js?v=clay3"></script>
-<script src="workspace.js?v=clay3"></script>
-<script src="table.js?v=clay3"></script>
+<script src="media.js?v=move4"></script>
+<script src="clay.js?v=move4"></script>
+<script src="ink.js?v=move4"></script>
+<script src="workspace.js?v=move4"></script>
+<script src="browse.js?v=move4"></script>
+<script src="table.js?v=move4"></script>
 </html>

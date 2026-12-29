@@ -37,26 +37,11 @@ function hint(t, ms = 3200) {
   clearTimeout(stopTimer);
   stopTimer = setTimeout(() => (msg.style.opacity = 0), ms);
 }
-function nextGuide() {
-  hint(
-    [
-      'Drag a strip into the cut · pull two films together',
-      'Stretch the bridge for matches · tap to trace',
-      'Draw on the grid · slice through a shape to split it',
-      'Shake a picture to clear space · double-tap to gather',
-      'Loop over the cut to keep it',
-      'Tap the film edge for all 36,840 shots',
-      'Drag a strip into the cut · slide an edge to trim',
-      'Double-tap open space to gather the films',
-    ][guide++ % 8],
-    4200,
-  );
-}
 function size() {
   const prior = ready && items.length === 9 && items.every((o) => Number.isFinite(o.x)) ? tableState() : null;
   W = innerWidth;
   viewH = innerHeight;
-  bar = viewH < 510 ? 44 : 50;
+  bar = viewH < 510 ? 48 : 52;
   H = viewH - bar - document.getElementById('space').offsetHeight;
   msg.style.bottom = viewH - H + 6 + 'px';
   port = H >= W;
@@ -71,6 +56,12 @@ function size() {
   margin = port ? 0.14 : 0.153;
   S = Math.min(port ? W * 0.445 : W * 0.202, H * (port ? 0.222 : 0.38), 470);
   O = Math.min(W * (port ? 0.61 : 0.283), H * (port ? 0.252 : 0.441), 545);
+  if (!port && H < 470) {
+    const capacity = Math.max(168, (H - 46 - clamp(H * 0.096, 37, 86) - 65) / 0.75);
+    const f = Math.min(1, capacity / (S + O));
+    S *= f;
+    O *= f;
+  }
   sw = S;
   ow = O;
   sh = S * 0.75 + Math.max(30, S * 0.142);
@@ -90,7 +81,7 @@ function spareSize() {
 function home() {
   const center = W * (port ? 0.5 : 0.345);
   const gap = clamp(H * (port ? 0.065 : 0.096), 37, 86);
-  const top = port ? spareSize() * 0.75 + 50 : Math.max(4, (H - sh - oh - gap) / 2);
+  const top = port ? spareSize() * 0.75 + 72 : Math.max(45, (H - sh - oh - gap) / 2);
   const y = top + sh / 2;
   return [
     [center - S * 0.54, y],
@@ -232,11 +223,12 @@ function sourceBand(o) {
 }
 function split(k) {
   let r = cut.g.strip,
-    ratio = parts[0].len / (parts[0].len + parts[1].len);
+    duo = reviewPair(review),
+    ratio = duo[0].len / (duo[0].len + duo[1].len);
   return { x: r.x + (k ? r.w * ratio : 0), w: r.w * (k ? 1 - ratio : ratio), y: r.y, h: r.h };
 }
 function bridge(o, k) {
-  let a = sourceBand(o),
+  let a = sourceBand(displayFilm(o)),
     b = split(k),
     p = o.g;
   if (p.dock) a = { x: p.x + 15, y: p.y + 24, w: 18, h: 0 };
@@ -282,8 +274,10 @@ function playIcon(x, y, run, col = '#fff') {
   }
 }
 function draw(o) {
+  const original = o;
+  o = displayFilm(o);
   let { x, y, w, h, pic: p, strip: r, dock, scale } = o.g,
-    k = parts.indexOf(o),
+    k = parts.indexOf(original),
     edge = k >= 0 ? colors[k] : '#121314';
   ctx.save();
   box(ctx, x, y, w, h, dock ? 24 : 6);
@@ -307,12 +301,14 @@ function draw(o) {
     return;
   }
   if (o.cut) {
-    const side = o.t < parts[0].len ? 0 : 1,
-      obj = parts[side],
-      j = obj.from + o.t - (side ? parts[0].len : 0);
+    const pair = reviewPair(review),
+      t = review?.value && !review.p ? review.offset : o.t;
+    const side = t < pair[0].len ? 0 : 1,
+      obj = pair[side],
+      j = obj.from + t - (side ? pair[0].len : 0);
     film(obj, j, p.x, p.y, p.w, p.h);
-    parts.forEach((v, i) => strip(v, v.from, v.len, split(i), i));
-    marker(r.x + (r.w * o.t) / (parts[0].len + parts[1].len), r.y, r.h);
+    pair.forEach((v, i) => strip(v, v.from, v.len, split(i), i));
+    marker(r.x + (r.w * t) / (pair[0].len + pair[1].len), r.y, r.h);
     ctx.fillStyle = colors[side];
     ctx.fillRect(p.x, p.y + p.h - 4, p.w, 4);
   } else {
@@ -336,7 +332,7 @@ function draw(o) {
     }
     if (scale > 0.63 || k !== -1) marker(r.x + (r.w * o.t) / 36, r.y, r.h);
   }
-  if (!o.run && w > 60) {
+  if (!o.cut && !o.run && w > 60) {
     ctx.fillStyle = '#000b';
     ctx.beginPath();
     ctx.arc(p.x + 19, p.y + 19, 14, 0, 7);
@@ -356,27 +352,27 @@ function draw(o) {
   ctx.strokeStyle = '#0009';
   box(ctx, x, y, w, h, 6);
   ctx.stroke();
-  if (scale > 0.87 && w > 110) {
-    let ty = o.cut ? y + h + 15 : y - 8;
-    if (ty < 11 || ty > H - 12 || H < 510) return;
-    ctx.font = '600 ' + (port ? 11 : 13) + 'px system-ui';
+  if (o.cut && scale > 0.87 && y + h + 16 < H && H > 510) {
+    const pair = reviewPair(review),
+      t = review?.value && !review.p ? review.offset : o.t;
+    const side = t < pair[0].len ? 0 : 1;
+    ctx.font = '600 12px Arial';
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#1f262c';
-    let cur = parts[cut.t < parts[0].len ? 0 : 1];
-    let title = o.cut
-      ? 'Cut  ' + ((parts[0].len + parts[1].len) / 12).toFixed(2) + 's  ·  ' + (enabled ? kind(cur) : 'Muted')
-      : o.name;
-    if (!o.cut && o.failed) title = 'Still · ' + o.name;
-    let room = w - 41;
-    if (ctx.measureText(title).width > room) {
-      while (title.length > 2 && ctx.measureText(title + '…').width > room) title = title.slice(0, -1);
-      title += '…';
-    }
-    ctx.fillText(title, x, ty, room);
-    ctx.font = '11px monospace';
+    ctx.fillStyle = '#121715';
+    ctx.fillText(
+      (review && !review.p && review.value ? 'Preview' : 'Cut') +
+        '  ' +
+        ((pair[0].len + pair[1].len) / 12).toFixed(2) +
+        's',
+      x,
+      y + h + 16,
+    );
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#4c565d';
-    ctx.fillText(o.cut ? ('0' + (1 + Math.floor(o.t))).slice(-2) : '#' + o.m.i, x + w, ty);
+    ctx.fillText(
+      enabled ? kind(review?.p && review.value ? review.value : listening?.obj || pair[side]) : 'Muted',
+      x + w,
+      y + h + 16,
+    );
   }
 }
 function paint() {
@@ -428,11 +424,13 @@ function paint() {
   audition();
   if (atlasOpen) sheet();
   bead();
+  updateReader();
 }
 function tick(now) {
   let dt = Math.min(0.075, (now - prev) / 1000) || 0;
   prev = now;
   syncAudio();
+  advanceReview(dt);
   inkTick(now, dt);
   for (let o of items) {
     if (o.dest) {
@@ -447,7 +445,7 @@ function tick(now) {
       dirty = true;
     }
     if (o.cut && o.t >= parts[0].len + parts[1].len) o.t = 0;
-    if (o.run && !(drag?.o === o && ['scrub', 'cutstrip', 'pull'].includes(drag.mode))) {
+    if (o.run && !review && !(drag?.o === o && ['scrub', 'cutstrip', 'pull'].includes(drag.mode))) {
       let before = o.t | 0;
       o.t =
         (o.cut && voice && sig.startsWith('loop')
@@ -456,7 +454,7 @@ function tick(now) {
       if ((o.t | 0) !== before) dirty = true;
     }
   }
-  if (showUntil > now && parts.every((o) => o.run)) {
+  if (!review && showUntil > now && parts.every((o) => o.run)) {
     for (let o of parts) o.t = o.from + (cut.t % 12);
   }
   if (((portals.length && !reduce) || stretch || drag?.mode === 'portal') && now - (tick.last || 0) > 55) {
@@ -533,11 +531,24 @@ canvas.onpointerdown = (e) => {
   if (!ready || e.button !== 0) return;
   const x = e.clientX,
     y = e.clientY;
+  if (review) {
+    if (inside(x, y, cut.g)) pauseHere();
+    else if (review.p && where(x, y)?.p === review.p) stepBrowse(1);
+    else if (!review.p) {
+      const spare = spareList().find((o) => inside(x, y, o.g));
+      if (spare) {
+        endBrowse(false, true);
+        startBrowse(activeSide, 0, { k: spare.k });
+      }
+    }
+    return;
+  }
   if (atlasOpen && y < trayEdge()) {
     atlasOpen = false;
     group = -1;
     dirty = true;
     msg.style.opacity = 0;
+    return;
   }
   const picked = !penArmed && y < H && !atlasOpen && !drag && pickClay(x, y);
   if (picked) {
@@ -613,13 +624,6 @@ canvas.onpointerdown = (e) => {
       .reverse()
       .find((a) => inside(x, y, a.g));
   if (!o) {
-    const caption = parts.find(
-      (v) => v.g.scale > 0.86 && y < v.g.y && y > v.g.y - 21 && x > v.g.x && x < v.g.x + v.g.w,
-    );
-    if (caption && caption.s.page) {
-      start('credit', { caption });
-      return;
-    }
     let band = bridgeHit(x, y);
     if (band) {
       start('bridge', band);
@@ -663,6 +667,7 @@ canvas.onpointerdown = (e) => {
     moved: false,
     turns: 0,
     since: performance.now(),
+    stamp: e.timeStamp,
     last: x,
     dir: 0,
   };
@@ -700,10 +705,6 @@ canvas.onpointermove = (e) => {
   if (d.mode === 'sheet') {
     scrollYpx = clamp(d.scroll - dy, 0, scrollMax);
     return;
-  }
-  if (d.mode === 'credit') {
-    d.mode = 'ink';
-    ink = [{ x: d.x0, y: d.y0, t: d.stamp }];
   }
   if (d.mode === 'ink') {
     for (const a of e.getCoalescedEvents?.() || []) ink.push({ x: a.clientX, y: a.clientY, t: a.timeStamp });
@@ -793,10 +794,6 @@ canvas.onpointerup = (e) => {
     goBack(e.timeStamp - d.began > 480);
     return;
   }
-  if (d.mode === 'credit') {
-    window.open(d.caption.s.page, '_blank', 'noopener');
-    return;
-  }
   if (d.mode === 'bead') {
     fold();
     return;
@@ -842,7 +839,7 @@ canvas.onpointerup = (e) => {
         hint('Films gathered', 950);
       } else {
         blank = performance.now();
-        nextGuide();
+        if (!forms.length) msg.style.opacity = 0;
       }
     } else {
       if (gap(ink.at(-1), { x, y }) > 2) ink.push({ x, y, t: e.timeStamp });
@@ -891,6 +888,8 @@ canvas.onpointerup = (e) => {
       o.changed = true;
       o.run = false;
       hint(o.name + '  ·  Drag this strip into the cut.');
+    } else if (!o.cut && !parts.includes(o) && !o.g.dock && e.timeStamp - d.stamp < 420) {
+      startBrowse(activeSide, 0, { k: o.k });
     } else {
       o.run = !o.run;
       if (o.cut) stopVoice();
@@ -936,7 +935,12 @@ canvas.onwheel = (e) => {
   }
 };
 window.onkeydown = (e) => {
-  if (!ready || e.target === soundButton) return;
+  if (!ready) return;
+  if (keyBrowse(e)) {
+    e.preventDefault();
+    return;
+  }
+  if ((e.target.tagName === 'BUTTON' && (e.code === 'Space' || e.key === 'Enter')) || review) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !atlasOpen) {
     e.preventDefault();
     goBack(e.shiftKey);
@@ -1000,7 +1004,7 @@ async function init() {
 canvas.addEventListener(
   'pointerdown',
   () => {
-    if (ready && !drag && !atlasOpen && items.length === 9 && !fingers.size) {
+    if (ready && !review && !drag && !atlasOpen && items.length === 9 && !fingers.size) {
       previousTable = tableState();
       baseline = revisionOf(previousTable);
     }
@@ -1008,7 +1012,7 @@ canvas.addEventListener(
   true,
 );
 canvas.addEventListener('pointerup', () => {
-  if (ready && !drag && !atlasOpen && !fingers.size) rememberTable();
+  if (ready && !review && !drag && !atlasOpen && !fingers.size) rememberTable();
 });
 window.addEventListener('pagehide', () => {
   if (ready && !drag && !fingers.size) {

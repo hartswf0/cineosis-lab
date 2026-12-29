@@ -23,7 +23,7 @@ function tableState() {
     cut: positionOf(cut),
     layers: order.map((o) => lineup.indexOf(o)),
     port,
-    layout: 3,
+    layout: 4,
     clay: freezeClay(),
     width: W,
     height: H,
@@ -131,7 +131,7 @@ function resumeTable() {
   }
 }
 function goBack(redo = false) {
-  if (drag || fingers.size || atlasOpen) return;
+  if (drag || fingers.size || atlasOpen || review) return;
   const from = redo ? futureStack : historyStack,
     to = redo ? historyStack : futureStack;
   if (!from.length) {
@@ -143,7 +143,8 @@ function goBack(redo = false) {
   if (!restoreTable(state, true)) return;
   storeTable(previousTable);
   study(false);
-  hint(redo ? 'Redone' : 'Undone · hold the arrow to redo', 1600);
+  msg.style.opacity = 0;
+  write(el('announce'), (redo ? 'Redone. ' : 'Restored. ') + parts.map((o) => o.name).join(' then '));
 }
 function reorient(state, lineup = items) {
   // Keep edge widgets docked when portrait becomes landscape.
@@ -185,7 +186,7 @@ function upgrade(state) {
   });
 }
 function moveWithTable(state, v, i, x = v.x, y = v.y) {
-  if (state.places && (state.width !== W || state.height !== H)) {
+  if (state.places && (state.layout !== 4 || state.width !== W || state.height !== H)) {
     const [u, w] = state.places[i];
     if (Math.hypot(v.x * state.width - u, v.y * state.height - w) < 2)
       return i < 2 || i === 8 ? home()[i === 8 ? 2 : i] : spare(i - 2);
@@ -212,49 +213,6 @@ function paperWidth() {
 }
 function toolsLeft() {
   return W - 53 - paperWidth() - 46;
-}
-function tableTools() {
-  const x = W - 53 - paperWidth(),
-    y = H + bar / 2;
-  ctx.save();
-  const center = x - 23;
-  dotInk(center, y, 19, historyStack.length || futureStack.length ? '#151715' : '#e4e5e0');
-  ctx.strokeStyle = historyStack.length || futureStack.length ? 'white' : '#858984';
-  ctx.lineWidth = 2.1;
-  ctx.lineJoin = ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(center - 9, y - 4);
-  ctx.lineTo(center + 2, y - 4);
-  ctx.bezierCurveTo(center + 12, y - 4, center + 12, y + 8, center + 2, y + 8);
-  ctx.lineTo(center - 3, y + 8);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(center - 3, y - 10);
-  ctx.lineTo(center - 9, y - 4);
-  ctx.lineTo(center - 3, y + 2);
-  ctx.stroke();
-  ctx.fillStyle = penArmed ? '#ffcb14' : '#171916';
-  box(ctx, x + 1, y - 19, paperWidth() - 3, 38, 20);
-  ctx.fill();
-  const p = focusInk || forms.at(-1);
-  const u = x + 20;
-  if (p?.path) {
-    let xy = p.path.map(([a, b]) => ({ x: u + a * 32, y: y + b * 32 }));
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = p.color;
-    ctx.stroke(strokePath(xy, p.loop));
-  } else {
-    ctx.beginPath();
-    ctx.moveTo(u - 10, y + 5);
-    ctx.bezierCurveTo(u + 5, y - 13, u + 6, y + 9, u - 2, y + 4);
-    ctx.quadraticCurveTo(u - 7, y - 2, u + 9, y - 6);
-    ctx.strokeStyle = 'white';
-    ctx.lineWidth = 2.1;
-    ctx.stroke();
-    dotInk(u + 8, y - 6, 3.2, tones[0]);
-  }
-  textInk(penArmed ? 'Ready' : 'Draw', x + paperWidth() * 0.665, y + 4, 13, penArmed ? '#111' : 'white');
-  ctx.restore();
 }
 function readyPen(on) {
   penArmed = on;

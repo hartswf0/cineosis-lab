@@ -517,8 +517,7 @@ function inkUp(e, cancel = false) {
         hint('In the cut · trim the colored edges', 1350);
       }
     } else if (e.timeStamp - d.stamp < 340 && p.hits?.length) {
-      p.choice = (p.choice || 0) + 1;
-      playHit(p, p.index + 1);
+      startBrowse(2, 1);
       scratch(0.09);
     }
   } else if (d.kind === 'move' && e.clientY >= H) {
@@ -667,8 +666,9 @@ function phaseInk(p, now) {
 }
 function paintShape(p, now, example = false) {
   const g = p.geom,
-    f = phaseInk(p, now),
-    o = p.obj;
+    trial = review?.p === p && review.value,
+    f = trial ? review.offset / trial.len : phaseInk(p, now),
+    o = trial || p.obj;
   let ratio = Math.min(2, devicePixelRatio || 1, 900 / Math.max(g.w, g.h));
   let width = Math.ceil((g.w + 6) * ratio),
     height = Math.ceil((g.h + 6) * ratio);
@@ -711,10 +711,7 @@ function paintShape(p, now, example = false) {
   imprint(ctx, p, 7, p.color);
   ctx.drawImage(skin, 0, 0, width, height, a, b, width / ratio, height / ratio);
   if (!p.open) traceInk(g, f, p.color);
-  if (
-    !example &&
-    (p.open || p.error || p.searching || p.loading || (focusInk === p && !p.mate && !fingers.size))
-  ) {
+  if (!example && !review && (p.open || p.error || p.searching || p.loading)) {
     let label = p.error
       ? 'Unavailable · tap for next'
       : p.loading || p.searching
@@ -832,24 +829,7 @@ function paintClay() {
   ctx.rect(0, 0, W, H);
   ctx.clip();
   const touches = [...fingers.values()];
-  if (!forms.length && !ink.length && !drag) guideStroke(now);
-  else if (
-    port &&
-    forms.length &&
-    !ink.length &&
-    !drag &&
-    !touches.length &&
-    !atlasOpen &&
-    msg.style.opacity === '0' &&
-    forms.every((p) => !p.geom || p.geom.y + p.geom.h < H - 58)
-  ) {
-    const message = focusInk?.mate
-      ? 'Stretch for matches · slash the join to cut'
-      : forms.length === 1
-        ? 'Draw another · slash the film to split it'
-        : 'Pull two together · drag a film into the cut';
-    textInk(message, W / 2, H - 14, clamp(W / 32, 11, 14), '#233038');
-  }
+  if (!forms.length && !ink.length && !drag && !review && !atlasOpen) guideStroke(now);
   let dots = [],
     held;
   for (let p of forms) {
@@ -986,17 +966,8 @@ function guideStroke(now) {
   ctx.lineWidth = 2.5;
   ctx.stroke(path);
   ctx.setLineDash([]);
-  const t = reduce ? 0.67 : (now % 3300) / 3300;
-  const j = Math.min(72, Math.floor(90 * t));
-  if (j > 0) {
-    ctx.strokeStyle = '#152427';
-    ctx.lineWidth = 3.3;
-    ctx.stroke(strokePath(nodes.slice(0, j + 1), false));
-  }
-  dotInk(nodes[j].x, nodes[j].y, 7, '#191915');
-  dotInk(nodes[j].x, nodes[j].y, 4.7, '#ffcb0e');
-  textInk('Draw a movement', cx, cy + b + 32, clamp(z.w * 0.053, 15, 22));
-  textInk('A film plays inside your line', cx, cy + b + 53, clamp(z.w * 0.036, 11, 14), '#364a51');
+  dotInk(nodes.at(-1).x, nodes.at(-1).y, 5, '#171916');
+  textInk('Draw to find a movement', cx, Math.min(H - 16, cy + b + 32), clamp(z.w * 0.04, 13, 17), '#38443f');
   ctx.restore();
 }
 function crossSegment(a, b, c, d) {

@@ -525,8 +525,8 @@ async function enable() {
 function toggleSound() {
   if (!enabled) {
     enable();
-    if (!listening && !cut.run) cut.run = true;
-    hint(listening ? 'Sound follows the active shape' : 'Sound follows the cut · Source or Foley');
+    if (!review && !listening && !cut.run) cut.run = true;
+    if (!review) hint(listening ? 'Sound follows the active shape' : 'Sound follows the cut', 1100);
   } else {
     stopVoice();
     enabled = false;
@@ -585,10 +585,12 @@ function syncAudio() {
     : portal?.pair
       ? portal.pair.map((o, i) => ({ ...o, from: portal.ref[i].from, len: portal.ref[i].len }))
       : parts;
+  if (review) audible = review.p ? [review.value] : reviewPair(review);
   if (
     !enabled ||
     !ac ||
-    (!auditioning && !cut.run && !portal) ||
+    (review && (!review.playing || !review.value)) ||
+    (!review && !auditioning && !cut.run && !portal) ||
     !audible.length ||
     document.hidden ||
     audible.some((o) => o.loading)
@@ -597,7 +599,7 @@ function syncAudio() {
     return;
   }
   const key =
-    (auditioning ? 'ink' : portal ? 'hold' : 'loop') +
+    (review ? 'trial' : auditioning ? 'ink' : portal ? 'hold' : 'loop') +
     audible.map((o) => o.key + ':' + o.from + ':' + o.len + kind(o)).join('|');
   if (key === sig && voice) return;
   stopVoice();
@@ -615,7 +617,7 @@ function syncAudio() {
   node.loop = true;
   node.connect(env).connect(master);
   clock = ac.currentTime;
-  clockFrame = auditioning || portal ? 0 : cut.t % (parts[0].len + parts[1].len);
+  clockFrame = review ? review.offset : auditioning || portal ? 0 : cut.t % (parts[0].len + parts[1].len);
   node.start(clock, clockFrame / 12);
   sig = key;
   voice = { node, env };

@@ -471,30 +471,8 @@ let atlasOpen = false,
   scrollMax = 0;
 function bead() {
   ctx.save();
-  let y = H + 4,
-    w = !atlasOpen ? toolsLeft() - 4 : W - 58,
-    h = bar - 8;
-  ctx.fillStyle = '#111511';
-  box(ctx, 5, y, w - 4, h, 8);
-  ctx.fill();
-  ctx.clip();
-  let count = Math.ceil(w / 53),
-    slot = w / count;
-  for (let j = 0; j < count; j++)
-    cover(groups.covers[Math.floor((120 * (j + 0.5)) / count)], 5 + j * slot, y, slot - 2, h);
-  ctx.font = 'bold 13px Arial';
-  ctx.fillStyle = '#151712ee';
-  ctx.fillRect(4, y, 86, h);
-  ctx.fillStyle = '#fff';
-  ctx.textAlign = 'left';
-  ctx.fillText(
-    atlasOpen ? (group < 0 ? '↓  Close' : '‹   120') : '↑   ' + catalog.meta.n.toLocaleString('en-US'),
-    16,
-    y + h / 2 + 5,
-  );
-  ctx.restore();
-  ctx.save();
-  if (!atlasOpen) tableTools();
+  ctx.fillStyle = '#f8f7f2';
+  ctx.fillRect(0, H, W, bar);
   ctx.translate(W - 29, H + bar / 2);
   ctx.fillStyle = '#181b18';
   ctx.beginPath();
@@ -579,7 +557,7 @@ function fold() {
   if (atlasOpen && group >= 0) {
     group = -1;
     scrollYpx = rootY;
-    hint('Tap a group of shots. Pull down to return.', 1700);
+    msg.style.opacity = 0;
   } else {
     atlasOpen = !atlasOpen;
     group = -1;
@@ -599,14 +577,12 @@ function chooseTile(d) {
     group = d.tile.j;
     rootY = scrollYpx;
     scrollYpx = 0;
-    hint('Tap to bring in a shot · ≈ measured motion', 1400);
+    msg.style.opacity = 0;
     return;
   }
-  const o = make(d.tile.k);
+  const groupList = groups.groups[group];
+  savedShelf = { group, y: scrollYpx };
   atlasOpen = false;
   group = -1;
-  if (o.k === parts[1 - slot].k) slot = 1 - slot;
-  insert(o, slot);
-  slot = 1 - slot;
-  hint(o.name + ' · ' + (o.field ? 'Motion indexed' : 'Opening preview…'));
+  startBrowse(slot, 0, { k: d.tile.k, groupList });
 }
