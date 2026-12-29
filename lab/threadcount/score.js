@@ -26,5 +26,5 @@ function runsOn(f, q, m) { const a = q[m ? 63 : 0], b = q[m ? 55 : 8], l = Math.
 function honest(f, p, h, line, ar, w) { const q = resample(p, STITCH), l = resample(line, STITCH), a = runsOn(f, q, 0), b = runsOn(f, q, 1); let d = 0; for (let i = 0; i < STITCH; i++) d += Math.hypot(l[i][0] - ar / 2 - q[i][0] + f.w / ROWS / 2, l[i][1] - q[i][1]); d /= STITCH;
   const off = Math.min(.5, d * 2) / 2, A = Math.round(STITCH * w * (.25 * a + off)), B = Math.round(STITCH * w * (.25 * b + off)); return h.map((v, i) => i < A || i >= STITCH - B ? 0 : v); }
 const CHAIN = [1, 1.5, 2, 2.5, 3, 4];
-const points = r => r.real < HOLDS ? 0 : Math.round(r.real * 100 * (r.rare || r.long * r.twist) * (r.weave || 1) * (r.cut || 1) * (r.both ? 2 : 1) * (r.again ? .5 : 1) * r.chain);
+const points = r => r.real < HOLDS ? 0 : Math.round(r.real * 100 * (r.rare || r.long * r.twist) * (r.weave || 1) * (r.cut || 1) * (r.both ? 2 : 1) * (r.braid || 1) * (r.bonus || 1) * (r.again ? .5 : 1) * r.chain);
 if (typeof module !== 'undefined') module.exports = { stitches, near, turns, longX, twistX, points, lineLength, smooth, boxOf, CHAIN };
