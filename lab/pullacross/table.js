@@ -40,11 +40,11 @@ function hint(t, ms = 3200) {
 function nextGuide() {
   hint(
     [
-      'Pull clips together · drag a strip into the cut',
+      'Drag a strip into the cut · pull two films together',
       'Stretch the bridge for matches · tap to trace',
-      'Draw a line to search · close a loop to save',
+      'Draw on the grid · slice through a shape to split it',
       'Shake a picture to clear space · double-tap to gather',
-      'Draw a loop from blank space to keep this cut',
+      'Loop over the cut to keep it',
       'Tap the film edge for all 36,840 shots',
       'Drag a strip into the cut · slide an edge to trim',
       'Double-tap open space to gather the films',
@@ -53,14 +53,13 @@ function nextGuide() {
   );
 }
 function size() {
-  const prior =
-    ready && items.length === 9 && items.every((o) => Number.isFinite(o.x)) ? tableState() : null;
+  const prior = ready && items.length === 9 && items.every((o) => Number.isFinite(o.x)) ? tableState() : null;
   W = innerWidth;
   viewH = innerHeight;
   bar = viewH < 510 ? 44 : 50;
   H = viewH - bar - document.getElementById('space').offsetHeight;
-  msg.style.bottom = viewH - H + Math.round(H * 0.155) + 'px';
-  port = H > W * 1.08;
+  msg.style.bottom = viewH - H + 6 + 'px';
+  port = H >= W;
   let d = Math.min(2, devicePixelRatio || 1);
   for (const c of [canvas, grid]) {
     c.width = Math.floor(W * d);
@@ -69,9 +68,9 @@ function size() {
   }
   gridKey = '';
   T = port ? H : W;
-  margin = port ? 0.19 : 0.218;
-  S = Math.min(port ? W * 0.455 : W * 0.256, H * (port ? 0.235 : 0.363), 470);
-  O = Math.min(W * (port ? 0.69 : 0.314), H * (port ? 0.312 : 0.428), 545);
+  margin = port ? 0.14 : 0.153;
+  S = Math.min(port ? W * 0.445 : W * 0.202, H * (port ? 0.222 : 0.38), 470);
+  O = Math.min(W * (port ? 0.61 : 0.283), H * (port ? 0.252 : 0.441), 545);
   sw = S;
   ow = O;
   sh = S * 0.75 + Math.max(30, S * 0.142);
@@ -79,35 +78,35 @@ function size() {
   if (ready) {
     resizeLayout(prior);
     resetFingers();
+    ink = [];
+    if (prior) saveInk();
   }
   drag = null;
   dirty = true;
 }
+function spareSize() {
+  return Math.min((W - 42) / 6, H * 0.081, 114);
+}
 function home() {
-  let mid = H * (port ? 0.483 : 0.473),
-    gap = port ? Math.min(H * 0.073, 100) : Math.min(0.109 * H, 145);
-  let top = mid - (sh + oh + gap) / 2,
-    yy = top + sh / 2;
+  const center = W * (port ? 0.5 : 0.345);
+  const gap = clamp(H * (port ? 0.065 : 0.096), 37, 86);
+  const top = port ? spareSize() * 0.75 + 50 : Math.max(4, (H - sh - oh - gap) / 2);
+  const y = top + sh / 2;
   return [
-    [W / 2 - S * (port ? 0.54 : 0.545), yy],
-    [W / 2 + S * (port ? 0.54 : 0.545), yy],
-    [W / 2, top + sh + gap + oh / 2],
+    [center - S * 0.54, y],
+    [center + S * 0.54, y],
+    [center, top + sh + gap + oh / 2],
   ];
+}
+function spare(i) {
+  if (port) return [((i + 0.5) * W) / 6, Math.max(H * 0.045, spareSize() * 0.375 + 16)];
+  return [i < 3 ? W * 0.067 : W * 0.933, H * (0.17 + (i % 3) * 0.33)];
 }
 function arrange(animate) {
   let h = home(),
     others = sources.filter((o) => !parts.includes(o));
   [...parts, cut].forEach((o, i) => place(o, ...h[i], animate));
-  others.forEach((o, i) => {
-    let sign = i < 3 ? 0 : 1,
-      along = [0.183, 0.495, 0.814][i % 3] + (sign ? 0.013 : -0.008),
-      d = [0.077, 0.126, 0.067, 0.098, 0.063, 0.112][i],
-      at = sign ? 1 - d : d;
-    if (port) {
-      let bandY = sign ? [0.867, 0.897, 0.863][i % 3] : [0.079, 0.099, 0.072][i % 3];
-      place(o, W * along, bandY * H, animate);
-    } else place(o, W * at, H * along, animate);
-  });
+  others.forEach((o, i) => place(o, ...spare(i), animate));
   order = [...others, ...parts, cut];
   dirty = true;
 }
@@ -128,11 +127,11 @@ function geom(o) {
   let w = (o.cut ? ow : sw) * scale,
     h = (o.cut ? oh : sh) * scale;
   if (port && f < 0.72) {
-    w = Math.max(54, Math.min(W * 0.287, H * 0.141 - 11, w * 1.38));
+    w = spareSize();
     h = w * 0.75 + 18;
   }
   if (!port && scale < 0.75) {
-    w = Math.min(w, H * 0.245);
+    w = Math.min(w, H * 0.245, W * 0.118);
     h = w * 0.75 + Math.max(18, w * 0.14);
   }
   if (dock) w = h = 48;
@@ -289,7 +288,7 @@ function draw(o) {
   ctx.save();
   box(ctx, x, y, w, h, dock ? 24 : 6);
   ctx.shadowColor = '#172c4126';
-  ctx.shadowBlur = 16;
+  ctx.shadowBlur = w > 100 ? 8 : 0;
   ctx.shadowOffsetY = 5;
   ctx.fillStyle = '#121314';
   ctx.fill();
@@ -365,10 +364,7 @@ function draw(o) {
     ctx.fillStyle = '#1f262c';
     let cur = parts[cut.t < parts[0].len ? 0 : 1];
     let title = o.cut
-      ? 'Cut  ' +
-        ((parts[0].len + parts[1].len) / 12).toFixed(2) +
-        's  ·  ' +
-        (enabled ? kind(cur) : 'Muted')
+      ? 'Cut  ' + ((parts[0].len + parts[1].len) / 12).toFixed(2) + 's  ·  ' + (enabled ? kind(cur) : 'Muted')
       : o.name;
     if (!o.cut && o.failed) title = 'Still · ' + o.name;
     let room = w - 41;
@@ -386,16 +382,7 @@ function draw(o) {
 function paint() {
   ctx.fillStyle = '#f8f7f2';
   ctx.fillRect(0, 0, W, viewH);
-  if (atlasOpen) {
-    sheet();
-    bead();
-    return;
-  }
-  if (drawing) {
-    paintPaper();
-    bead();
-    return;
-  }
+
   for (let o of items) geom(o);
   gridDraw();
   ctx.drawImage(grid, 0, 0, W, H);
@@ -436,27 +423,17 @@ function paint() {
       ctx.fillText('≈', drag.x, drag.y + 8);
     }
   }
+  paintClay();
   drawPortals();
   audition();
+  if (atlasOpen) sheet();
   bead();
 }
 function tick(now) {
   let dt = Math.min(0.075, (now - prev) / 1000) || 0;
   prev = now;
-  if (!atlasOpen) syncAudio();
-  if (atlasOpen) {
-    if (dirty) {
-      paint();
-      dirty = false;
-    }
-    requestAnimationFrame(tick);
-    return;
-  }
-  if (drawing) {
-    inkTick(now, dt);
-    requestAnimationFrame(tick);
-    return;
-  }
+  syncAudio();
+  inkTick(now, dt);
   for (let o of items) {
     if (o.dest) {
       let f = 1 - Math.exp(-dt * 13);
@@ -556,15 +533,22 @@ canvas.onpointerdown = (e) => {
   if (!ready || e.button !== 0) return;
   const x = e.clientX,
     y = e.clientY;
-  if (drawing && !atlasOpen && !drag && y < H) {
+  if (atlasOpen && y < trayEdge()) {
+    atlasOpen = false;
+    group = -1;
+    dirty = true;
+    msg.style.opacity = 0;
+  }
+  const picked = !penArmed && y < H && !atlasOpen && !drag && pickClay(x, y);
+  if (picked) {
     if (!asked) enable();
     else if (enabled && ac?.state === 'suspended') ac.resume();
     canvas.setPointerCapture(e.pointerId);
-    inkDown(e);
+    inkDown(e, picked);
     return;
   }
 
-  if (drawing && fingers.size) return;
+  if (fingers.size) return;
   if (drag) {
     if (drag.mode === 'move' && !drag.o.cut) {
       const b = sources.find((o) => o !== drag.o && inside(x, y, o.g));
@@ -576,6 +560,7 @@ canvas.onpointerdown = (e) => {
     }
     return;
   }
+  if (y < H && !atlasOpen) listening = null;
   if (!asked) enable();
   else if (enabled && ac?.state === 'suspended') ac.resume();
   canvas.setPointerCapture(e.pointerId);
@@ -585,7 +570,7 @@ canvas.onpointerdown = (e) => {
     dirty = true;
   };
   if (y >= H) {
-    if (!drawing && !atlasOpen && x >= toolsLeft()) {
+    if (!atlasOpen && x >= toolsLeft()) {
       start(x < toolsLeft() + 46 ? 'history' : 'paper', { began: e.timeStamp });
       return;
     }
@@ -594,6 +579,11 @@ canvas.onpointerdown = (e) => {
   }
   if (atlasOpen) {
     start('sheet', { scroll: scrollYpx, tile: atlasRects.find((r) => inside(x, y, r)) });
+    return;
+  }
+  if (penArmed) {
+    ink = [{ x, y, t: e.timeStamp }];
+    start('ink', { over: true });
     return;
   }
   const p = portals
@@ -645,8 +635,7 @@ canvas.onpointerdown = (e) => {
   o.dest = null;
   let r = o.g.strip,
     st =
-      !o.g.dock &&
-      inside(x, y, { x: r.x, w: r.w, y: r.y - Math.max(0, 34 - r.h) / 2, h: Math.max(r.h, 34) });
+      !o.g.dock && inside(x, y, { x: r.x, w: r.w, y: r.y - Math.max(0, 34 - r.h) / 2, h: Math.max(r.h, 34) });
   let range = sourceBand(o),
     end =
       parts.includes(o) && st
@@ -717,7 +706,9 @@ canvas.onpointermove = (e) => {
     ink = [{ x: d.x0, y: d.y0, t: d.stamp }];
   }
   if (d.mode === 'ink') {
+    for (const a of e.getCoalescedEvents?.() || []) ink.push({ x: a.clientX, y: a.clientY, t: a.timeStamp });
     ink.push({ x, y, t: e.timeStamp });
+    if (ink.length > 900) ink = ink.filter((_, i) => !(i % 2));
     return;
   }
   if (d.mode === 'portal') {
@@ -795,7 +786,7 @@ canvas.onpointerup = (e) => {
     if (d.moved && focusInk?.obj) {
       const k = which(x, y);
       if (k >= 0) pasteDrawing(focusInk, k);
-    } else switchPaper(true);
+    } else readyPen(!penArmed);
     return;
   }
   if (d.mode === 'history') {
@@ -813,15 +804,13 @@ canvas.onpointerup = (e) => {
   if (d.mode === 'opening') return;
   if (d.mode === 'sheet') {
     if (!d.moved) {
-      const pick = group >= 0 && d.tile;
       chooseTile(d);
-      if (pick && drawing) switchPaper(false);
     } else if (!d.scroll && y - d.y0 > 65) fold();
     return;
   }
   if (d.mode === 'portal') {
     let p = d.portal;
-    if (!d.moved && performance.now() - d.began > 340) {
+    if (!d.moved && e.timeStamp - d.stamp > 340) {
       scratch(0.1);
       return;
     } else if (!d.moved) {
@@ -844,15 +833,22 @@ canvas.onpointerup = (e) => {
   }
   if (d.mode === 'ink') {
     if (!d.moved) {
-      if (blank && performance.now() - blank < 375) {
+      if (!d.over && takeExample(x, y)) {
+        blank = 0;
+      } else if (blank && performance.now() - blank < 375) {
         arrange(true);
+        gatherClay();
         blank = 0;
         hint('Films gathered', 950);
       } else {
         blank = performance.now();
         nextGuide();
       }
-    } else tableStroke(ink);
+    } else {
+      if (gap(ink.at(-1), { x, y }) > 2) ink.push({ x, y, t: e.timeStamp });
+      tableStroke(ink, d.over);
+    }
+    penArmed = false;
     ink = [];
     return;
   }
@@ -941,25 +937,30 @@ canvas.onwheel = (e) => {
 };
 window.onkeydown = (e) => {
   if (!ready || e.target === soundButton) return;
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !drawing && !atlasOpen) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !atlasOpen) {
     e.preventDefault();
     goBack(e.shiftKey);
     return;
   }
-  if (e.key.toLowerCase() === 'd' && !atlasOpen && !drag) switchPaper(!drawing);
-  if (drawing && !atlasOpen && e.key === 'Escape') {
-    switchPaper(false);
+  if (e.key.toLowerCase() === 'd' && !atlasOpen && !drag) readyPen(!penArmed);
+  if (penArmed && !atlasOpen && e.key === 'Escape') {
+    readyPen(false);
     return;
   }
   if (e.code === 'Space') {
     e.preventDefault();
+    listening = null;
     cut.run = !cut.run;
     stopVoice();
     dirty = true;
   }
   if (e.key === 'Escape') {
     if (atlasOpen) fold();
-    else arrange(true);
+    else {
+      arrange(true);
+      gatherClay();
+      rememberTable();
+    }
   }
   if (e.key.toLowerCase() === 'm') toggleSound();
 };
@@ -987,19 +988,19 @@ async function init() {
   const resumed = !params.has('id') && !params.has('b') && !params.has('fresh') && resumeTable();
   study(false);
   requestAnimationFrame(tick);
-  drawing = params.has('draw') && !params.has('id') && !params.has('b');
+  penArmed = params.has('draw') && !params.has('id') && !params.has('b');
   restoreInk();
-  if (drawing && !forms.length) startExample();
+
   previousTable = tableState();
   baseline = revisionOf(previousTable);
-  if (drawing || resumed) msg.style.opacity = 0;
-  else nextGuide();
+  if (penArmed) readyPen(true);
+  else msg.style.opacity = 0;
 }
 // Commit only once a gesture finishes. Dragging or auditioning cannot destroy an earlier cut.
 canvas.addEventListener(
   'pointerdown',
   () => {
-    if (ready && !drag && !drawing && !atlasOpen && items.length === 9 && !fingers.size) {
+    if (ready && !drag && !atlasOpen && items.length === 9 && !fingers.size) {
       previousTable = tableState();
       baseline = revisionOf(previousTable);
     }
@@ -1007,10 +1008,13 @@ canvas.addEventListener(
   true,
 );
 canvas.addEventListener('pointerup', () => {
-  if (ready && !drag && !drawing && !atlasOpen) rememberTable();
+  if (ready && !drag && !atlasOpen && !fingers.size) rememberTable();
 });
 window.addEventListener('pagehide', () => {
-  if (ready && !drag && !atlasOpen) storeTable(tableState());
+  if (ready && !drag && !fingers.size) {
+    storeTable(tableState());
+    saveInk();
+  }
 });
 init().catch((e) => {
   console.error(e);

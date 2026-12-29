@@ -22,7 +22,19 @@ function invalidate() {
 function updateScene(a, b) {
   let rest = sources.filter((o) => o !== a && o !== b && o.k !== a.k && o.k !== b.k);
   parts = [a, b];
-  sources = [a, b, ...rest].slice(0, 8);
+  // Two independent ranges may reference the same film after a slice.
+  const picked = new Set([a.k, b.k]);
+  let shelf = rest.filter((o) => !picked.has(o.k) && picked.add(o.k));
+  if (shelf.length < 6)
+    for (const index of [603, 516, 535, 672, 633, 673, 6, 9]) {
+      const k = catalog.byMatch[index];
+      if (!picked.has(k)) {
+        shelf.push(make(k));
+        picked.add(k);
+      }
+      if (shelf.length === 6) break;
+    }
+  sources = [a, b, ...shelf].slice(0, 8);
   items = [...sources, cut];
   arrange(true);
   retainStash();
@@ -303,10 +315,7 @@ function snapshot() {
 }
 function persist() {
   try {
-    localStorage.setItem(
-      storeKey,
-      JSON.stringify(portals.map(({ pts, x, y, ref }) => ({ pts, x, y, ref }))),
-    );
+    localStorage.setItem(storeKey, JSON.stringify(portals.map(({ pts, x, y, ref }) => ({ pts, x, y, ref }))));
   } catch {
     hint('This browser keeps loops for this visit only');
   }
@@ -320,8 +329,7 @@ function recall(ref) {
 function restore() {
   try {
     for (let v of JSON.parse(localStorage.getItem(storeKey) || '[]').slice(-10)) {
-      if (v.ref.every((r) => catalog.byId.has(r.id)) && v.pts.length > 5)
-        portals.push({ ...v, pair: null });
+      if (v.ref.every((r) => catalog.byId.has(r.id)) && v.pts.length > 5) portals.push({ ...v, pair: null });
     }
   } catch {}
 }
@@ -434,21 +442,7 @@ function drawPortals() {
     ctx.stroke(path);
     ctx.restore();
   }
-  if (ink.length) {
-    ctx.save();
-    ctx.beginPath();
-    for (let p of ink) ctx.lineTo(p.x, p.y);
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 7;
-    ctx.lineJoin = 'round';
-    ctx.stroke();
-    ctx.strokeStyle = '#17232c';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.fillStyle = '#ffbd003d';
-    ctx.fill();
-    ctx.restore();
-  }
+  if (ink.length > 1) paintStroke();
 }
 function deform(d) {
   let p = d.portal;
@@ -478,7 +472,7 @@ let atlasOpen = false,
 function bead() {
   ctx.save();
   let y = H + 4,
-    w = !drawing && !atlasOpen ? toolsLeft() - 4 : W - 58,
+    w = !atlasOpen ? toolsLeft() - 4 : W - 58,
     h = bar - 8;
   ctx.fillStyle = '#111511';
   box(ctx, 5, y, w - 4, h, 8);
@@ -494,19 +488,13 @@ function bead() {
   ctx.fillStyle = '#fff';
   ctx.textAlign = 'left';
   ctx.fillText(
-    atlasOpen
-      ? group < 0
-        ? drawing
-          ? '↓  Draw'
-          : '↓   Cut'
-        : '‹   120'
-      : '↑   ' + catalog.meta.n.toLocaleString('en-US'),
+    atlasOpen ? (group < 0 ? '↓  Close' : '‹   120') : '↑   ' + catalog.meta.n.toLocaleString('en-US'),
     16,
     y + h / 2 + 5,
   );
   ctx.restore();
   ctx.save();
-  if (!drawing && !atlasOpen) tableTools();
+  if (!atlasOpen) tableTools();
   ctx.translate(W - 29, H + bar / 2);
   ctx.fillStyle = '#181b18';
   ctx.beginPath();
@@ -540,23 +528,29 @@ function bead() {
   }
   ctx.restore();
 }
+function trayEdge() {
+  return Math.round(H * (port ? 0.55 : 0.48));
+}
 function sheet() {
   const ks = group < 0 ? groups.covers : groups.groups[group],
     cols = clamp(Math.floor(W / (group < 0 ? 86 : 100)), 3, 12),
     w = W / cols,
-    h = w * 0.78;
-  scrollMax = Math.max(0, Math.ceil(ks.length / cols) * h - H + 4);
+    h = w * 0.78,
+    top = trayEdge();
+  scrollMax = Math.max(0, Math.ceil(ks.length / cols) * h - (H - top) + 4);
   scrollYpx = clamp(scrollYpx, 0, scrollMax);
   ctx.save();
+  ctx.fillStyle = '#171815';
+  ctx.fillRect(0, top - 4, W, 4);
   ctx.beginPath();
-  ctx.rect(0, 0, W, H);
+  ctx.rect(0, top, W, H - top);
   ctx.clip();
   ctx.fillStyle = '#f8f7f2';
   ctx.fillRect(0, 0, W, H);
   atlasRects = [];
   for (let j = cols * Math.floor(scrollYpx / h); j < ks.length; j++) {
     let x = (j % cols) * w,
-      y = Math.floor(j / cols) * h - scrollYpx;
+      y = top + Math.floor(j / cols) * h - scrollYpx;
     if (y > H) break;
     let k = ks[j];
     atlasRects.push({ x, y, w, h, j, k });
@@ -577,7 +571,7 @@ function sheet() {
   }
   if (scrollMax > 0) {
     ctx.fillStyle = '#ffcf0c';
-    ctx.fillRect(W - 5, ((H - 45) * scrollYpx) / scrollMax, 5, 45);
+    ctx.fillRect(W - 5, top + ((H - top - 45) * scrollYpx) / scrollMax, 5, 45);
   }
   ctx.restore();
 }
@@ -592,8 +586,9 @@ function fold() {
     scrollYpx = rootY;
     dirty = true;
     if (atlasOpen) {
-      stopVoice();
-      hint('120 groups · tap a picture to go inside.', 2300);
+      listening = null;
+      penArmed = false;
+      msg.style.opacity = 0;
     } else msg.style.opacity = 0;
   }
   dirty = true;
@@ -604,7 +599,7 @@ function chooseTile(d) {
     group = d.tile.j;
     rootY = scrollYpx;
     scrollYpx = 0;
-    hint('Tap a shot to bring it in · ≈ measured motion');
+    hint('Tap to bring in a shot · ≈ measured motion', 1400);
     return;
   }
   const o = make(d.tile.k);

@@ -1,6 +1,5 @@
 'use strict';
-// The table owns the edit. The drawing surface can audition clips without
-// disturbing the table, even when an earlier cut is parked on the edge.
+// One undo record for each completed gesture, including both fingers of a stretch.
 const workspaceKey = 'cineosis.pullacross.table.v1';
 let historyStack = [],
   futureStack = [],
@@ -24,6 +23,11 @@ function tableState() {
     cut: positionOf(cut),
     layers: order.map((o) => lineup.indexOf(o)),
     port,
+    layout: 3,
+    clay: freezeClay(),
+    width: W,
+    height: H,
+    places: [...home().slice(0, 2), ...Array.from({ length: 6 }, (_, i) => spare(i)), home()[2]],
     loops: portals.map(({ x, y, pts, ref }) => ({ x, y, pts, ref })),
   };
 }
@@ -34,6 +38,10 @@ function revisionOf(t) {
     t.cut.x,
     t.cut.y,
     t.loops,
+    t.clay
+      .slice()
+      .sort((a, b) => a.id - b.id)
+      .map((p) => [p.id, p.x, p.y, p.path, p.mate, p.range, p.choice]),
   ]);
 }
 function validTable(t) {
@@ -41,7 +49,7 @@ function validTable(t) {
     t &&
     Array.isArray(t.cards) &&
     t.cards.length === 8 &&
-    new Set(t.cards.map((o) => o.id)).size === 8 &&
+    new Set(t.cards.map((o) => o.id)).size >= 7 &&
     t.cards.every(
       (o) =>
         catalog.byId.has(o.id) &&
@@ -95,13 +103,18 @@ function restoreTable(state, fromHistory = false) {
     let x = v.x,
       y = v.y;
     if (state.port !== port) [x, y] = [y, x];
-    place(o, x * W, y * H, false);
+    place(o, ...moveWithTable(state, v, i, x, y), false);
   }
   order = state.layers.map((i) => items[i]);
   if (state.port !== port) reorient(state);
+  else if (!state.layout) upgrade(state);
+  listening = null;
+  penArmed = false;
   if (fromHistory) {
     portals = state.loops.map((p) => ({ ...p, pts: p.pts.map((t) => t.slice()), pair: null }));
     persist();
+    restoreInk(state.clay || []);
+    saveInk();
   }
   for (let o of items) geom(o);
   restoringTable = false;
@@ -118,7 +131,7 @@ function resumeTable() {
   }
 }
 function goBack(redo = false) {
-  if (drag || fingers.size || atlasOpen || drawing) return;
+  if (drag || fingers.size || atlasOpen) return;
   const from = redo ? futureStack : historyStack,
     to = redo ? historyStack : futureStack;
   if (!from.length) {
@@ -143,13 +156,52 @@ function reorient(state, lineup = items) {
     }
   });
 }
+// Migrate the original two banks only if still at their default coordinates.
+// Preserve cards the editor moved or docked.
+function upgrade(state) {
+  const h = home();
+  const mid = H * (port ? 0.483 : 0.473);
+  const previousS = Math.min(port ? W * 0.455 : W * 0.256, H * (port ? 0.235 : 0.363), 470);
+  const previousO = Math.min(W * (port ? 0.69 : 0.314), H * (port ? 0.312 : 0.428), 545);
+  const sh = previousS * 0.75 + Math.max(30, previousS * 0.142);
+  const oh = previousO * 0.75 + Math.max(35, previousO * 0.146);
+  const gap = port ? Math.min(H * 0.073, 100) : Math.min(0.109 * H, 145);
+  [...state.cards, state.cut].forEach((v, i) => {
+    let at;
+    if (i < 2 || i === 8) {
+      const x = i === 8 ? W / 2 : W / 2 + (i ? 1 : -1) * previousS * (port ? 0.54 : 0.545);
+      const y = mid + (i === 8 ? (sh + gap) / 2 : -(oh + gap) / 2);
+      if (Math.hypot(v.x * W - x, v.y * H - y) < 16) at = h[i === 8 ? 2 : i];
+    } else {
+      for (let j = 0; j < 6; j++) {
+        const along = [0.183, 0.495, 0.814][j % 3] + (j < 3 ? -0.008 : 0.013);
+        const side = port
+          ? [0.079, 0.099, 0.072, 0.867, 0.897, 0.863][j]
+          : [0.077, 0.126, 0.067, 0.902, 0.937, 0.888][j];
+        if (Math.hypot(v.x - (port ? along : side), v.y - (port ? side : along)) < 0.006) at = spare(j);
+      }
+    }
+    if (at) place(items[i], ...at, false);
+  });
+}
+function moveWithTable(state, v, i, x = v.x, y = v.y) {
+  if (state.places && (state.width !== W || state.height !== H)) {
+    const [u, w] = state.places[i];
+    if (Math.hypot(v.x * state.width - u, v.y * state.height - w) < 2)
+      return i < 2 || i === 8 ? home()[i === 8 ? 2 : i] : spare(i - 2);
+  }
+  return [x * W, y * H];
+}
 function resizeLayout(state) {
   if (!state) {
     arrange(false);
   } else {
     const lineup = [...parts, ...sources.filter((o) => !parts.includes(o)), cut];
-    if (state.port !== port) reorient(state, lineup);
-    else [...state.cards, state.cut].forEach((o, i) => place(lineup[i], o.x * W, o.y * H, false));
+    if (state.port !== port) {
+      reorient(state, lineup);
+      gatherClay();
+    } else
+      [...state.cards, state.cut].forEach((o, i) => place(lineup[i], ...moveWithTable(state, o, i), false));
   }
   for (let item of items) geom(item);
   previousTable = tableState();
@@ -181,7 +233,7 @@ function tableTools() {
   ctx.lineTo(center - 9, y - 4);
   ctx.lineTo(center - 3, y + 2);
   ctx.stroke();
-  ctx.fillStyle = '#171916';
+  ctx.fillStyle = penArmed ? '#ffcb14' : '#171916';
   box(ctx, x + 1, y - 19, paperWidth() - 3, 38, 20);
   ctx.fill();
   const p = focusInk || forms.at(-1);
@@ -201,27 +253,20 @@ function tableTools() {
     ctx.stroke();
     dotInk(u + 8, y - 6, 3.2, tones[0]);
   }
-  textInk('Draw', x + paperWidth() * 0.665, y + 4, 13, 'white');
+  textInk(penArmed ? 'Ready' : 'Draw', x + paperWidth() * 0.665, y + 4, 13, penArmed ? '#111' : 'white');
   ctx.restore();
 }
-function tableStroke(points) {
-  // A closed loop on the cutting table keeps the original snapshot gesture.
-  // An open stroke starts a motion search with the exact pointer timestamps.
-  if (points.length < 2) return;
-  const a = points[0],
-    b = points.at(-1),
-    xs = points.map((v) => v.x),
-    ys = points.map((v) => v.y);
-  const w = Math.max(...xs) - Math.min(...xs),
-    h = Math.max(...ys) - Math.min(...ys);
-  if (w >= 23 && h >= 23 && gap(a, b) <= Math.max(28, Math.hypot(w, h) * 0.36) && keepInk()) return;
-  if (Math.max(w, h) < 23) return;
-  switchPaper(true);
-  makeShape(points);
+function readyPen(on) {
+  penArmed = on;
+  dirty = true;
+  if (on) hint('Draw over any picture or line', 1800);
+  else msg.style.opacity = 0;
 }
 function paperTarget(x, y) {
-  if (y > 60 || x < 0 || x > W - 84) return -1;
-  return x < (W - 84) / 2 ? 0 : 1;
+  // Target the real pictures or the actual halves of the output strip.
+  if (y >= H) return -1;
+  const side = which(x, y);
+  return side >= 0 ? side : parts.findIndex((o) => inside(x, y, o.g));
 }
 function pasteDrawing(p, k) {
   if (!p.obj || p.obj.loading || p.loading || p.searching || p.error) {
@@ -229,49 +274,32 @@ function pasteDrawing(p, k) {
     return;
   }
   const other = parts[1 - k];
-  if (p.obj.k === other.k) {
+  if (p.obj.k === other.k && !(p.range && (p.obj.from !== other.from || p.obj.start !== other.start))) {
     hint('That shot is already on the other side');
     return;
   }
   const o = { ...p.obj, t: p.obj.from, run: true, changed: true, dest: null, x: pX(p), y: pY(p) };
-  insert(o, k);
-  switchPaper(false);
-  rememberTable();
+  if (o.k === other.k) {
+    const pair = parts.slice();
+    pair[k] = o;
+    updateScene(...pair);
+    study(false);
+  } else insert(o, k);
+  listening = null;
+  penArmed = false;
   hint(k ? 'Right shot replaced' : 'Left shot replaced', 1200);
 }
-function cutTargets() {
-  const dragHint = [...fingers.values()].find(
-    (d) => d.moved && d.kind === 'move' && !d.p.mate && d.y < 110,
-  );
-  const dst = dragHint ? paperTarget(dragHint.x, dragHint.y) : -1;
-  const w = (W - 84) / 2;
-  for (let k = 0; k < 2; k++) {
-    const left = k * w + 5,
-      bw = w - 9,
-      chosen = dst === k,
-      o = parts[k];
-    ctx.save();
-    box(ctx, left, 6, bw, 46, 10);
-    ctx.clip();
-    const t = o.from + (Math.floor(performance.now() * 0.012) % o.len);
-    film(o, t, left, 6, 64, 48);
-    ctx.fillStyle = chosen ? colors[k] : '#161816';
-    ctx.fillRect(left + 56, 6, bw - 56, 46);
-    ctx.fillStyle = colors[k];
-    ctx.fillRect(left, 47, bw, 5);
-    textInk(k ? 'Right' : 'Left', left + 56 + (bw - 56) / 2, 32, 12, chosen ? '#080808' : 'white');
-    ctx.restore();
+function outlineTarget(k) {
+  const a = parts[k].g;
+  ctx.save();
+  ctx.strokeStyle = colors[k];
+  ctx.lineWidth = 5;
+  for (const b of [a, split(k)]) {
+    box(ctx, b.x, b.y, b.w, b.h, 6);
+    ctx.stroke();
   }
-  cutTab();
-  if (dragHint)
-    textInk(
-      dst < 0 ? 'Drop on either shot' : dst ? 'Replace right shot' : 'Replace left shot',
-      W / 2,
-      71,
-      12,
-    );
+  ctx.restore();
 }
-
 // A replacement borrows a free space from the incoming clip. Never gather
 // or reorder unrelated films just because the editor changed one passage.
 function retainStash() {
@@ -281,7 +309,7 @@ function retainStash() {
   const homeless = [];
   for (let o of sources.filter((o) => !parts.includes(o))) {
     const place = places.find((p) => p.id === o.s.id);
-    if (place) {
+    if (place && !occupied.has(place)) {
       occupied.add(place);
       put(o, place);
     } else homeless.push(o);

@@ -180,12 +180,7 @@ async function movieSheet(o) {
       try {
         v.src = path;
         await waitEvent(v, 'loadeddata', 12000);
-        if (
-          path === s.clip &&
-          s.video &&
-          o.start > 1 &&
-          (!v.seekable.length || v.seekable.end(0) < o.start)
-        )
+        if (path === s.clip && s.video && o.start > 1 && (!v.seekable.length || v.seekable.end(0) < o.start))
           continue;
         ok = true;
         break;
@@ -448,7 +443,7 @@ function film(o, j, x, y, w, h) {
     ctx.drawImage(o.poster, (f % 6) * 192, ((f / 6) | 0) * 144, 192, 144, x, y, w, h);
   } else cover(o.k, x, y, w, h);
 }
-// Sound only follows the current cut. Reviewed speech comes from the shared
+// A touched shape or held loop takes audio focus from the cut. Reviewed speech comes from the shared
 // voice reel. The other sounds are non-tonal noise excited by change and touch.
 const soundButton = document.getElementById('sound');
 let ac,
@@ -530,8 +525,8 @@ async function enable() {
 function toggleSound() {
   if (!enabled) {
     enable();
-    if (!drawing && !cut.run) cut.run = true;
-    hint(drawing ? 'Sound follows the active shape' : 'Sound follows the cut · Source or Foley');
+    if (!listening && !cut.run) cut.run = true;
+    hint(listening ? 'Sound follows the active shape' : 'Sound follows the cut · Source or Foley');
   } else {
     stopVoice();
     enabled = false;
@@ -584,7 +579,8 @@ function samples(o) {
 function syncAudio() {
   let portal =
     drag?.mode === 'portal' && !drag.moved && performance.now() - drag.began > 210 ? drag.portal : null;
-  let audible = drawing
+  const auditioning = listening && !portal;
+  let audible = auditioning
     ? inkAudio()
     : portal?.pair
       ? portal.pair.map((o, i) => ({ ...o, from: portal.ref[i].from, len: portal.ref[i].len }))
@@ -592,7 +588,7 @@ function syncAudio() {
   if (
     !enabled ||
     !ac ||
-    (!drawing && !cut.run && !portal) ||
+    (!auditioning && !cut.run && !portal) ||
     !audible.length ||
     document.hidden ||
     audible.some((o) => o.loading)
@@ -601,7 +597,7 @@ function syncAudio() {
     return;
   }
   const key =
-    (drawing ? 'ink' : portal ? 'hold' : 'loop') +
+    (auditioning ? 'ink' : portal ? 'hold' : 'loop') +
     audible.map((o) => o.key + ':' + o.from + ':' + o.len + kind(o)).join('|');
   if (key === sig && voice) return;
   stopVoice();
@@ -611,8 +607,7 @@ function syncAudio() {
   for (let o of audible) {
     let v = o.failed ? new Float32Array(72000) : samples(o),
       n = o.len * 2000;
-    for (let j = 0; j < n; j++)
-      a[offset++] = v[o.from * 2000 + j] * Math.min(1, j / 160, (n - 1 - j) / 160);
+    for (let j = 0; j < n; j++) a[offset++] = v[o.from * 2000 + j] * Math.min(1, j / 160, (n - 1 - j) / 160);
   }
   const node = ac.createBufferSource(),
     env = ac.createGain();
@@ -620,7 +615,7 @@ function syncAudio() {
   node.loop = true;
   node.connect(env).connect(master);
   clock = ac.currentTime;
-  clockFrame = drawing || portal ? 0 : cut.t % (parts[0].len + parts[1].len);
+  clockFrame = auditioning || portal ? 0 : cut.t % (parts[0].len + parts[1].len);
   node.start(clock, clockFrame / 12);
   sig = key;
   voice = { node, env };

@@ -1,6 +1,7 @@
 'use strict';
-// The paper and the cutting table share the same archive, sound clock and edits.
-let drawing = false,
+// Motion queries live at table coordinates, along with their frame ranges.
+let penArmed = false,
+  listening = null,
   forms = [],
   focusInk = null,
   inkNumber = 0,
@@ -52,7 +53,7 @@ function makeShape(points) {
   const cx = Math.min(...xs) + w / 2,
     cy = Math.min(...ys) + h / 2;
   const loop = gap(points[0], points.at(-1)) < size * 0.32 && Math.min(w, h) > size * 0.25;
-  const scale = clamp(size / unit(), loop ? 0.31 : 0.24, loop ? 0.56 : 0.49) / size;
+  const scale = clamp(size / unit(), 0.13, 1.2) / size;
   let path = points
     .filter((_, i) => i % Math.ceil(points.length / 90) === 0 || i === points.length - 1)
     .map((p) => [
@@ -73,19 +74,20 @@ function makeShape(points) {
   };
   if (forms.length >= 8) removeShape(forms[0]);
   forms.push(p);
-  focusInk = p;
+  listening = focusInk = p;
   keepOnPaper(p, cx, cy);
   searchInk(p);
   saveInk();
   scratch(0.14);
 }
+let requestID = 0;
 function searchInk(p) {
   p.searching = true;
-  p.version = (p.version || 0) + 1;
+  p.version = ++requestID;
   worker.postMessage({ inkId: p.id, query: p.query, version: p.version });
 }
 function receiveInk(d) {
-  const p = d.inkId === -1 ? exampleInk : forms.find((s) => s.id === d.inkId);
+  const p = forms.find((s) => s.id === d.inkId);
   if (!p || p.version !== d.version) return;
   p.checked = d.checked;
   p.searching = false;
@@ -99,7 +101,7 @@ function receiveInk(d) {
     return;
   }
   let first = top;
-  if (fast && (p === exampleInk || fast.score >= top.score - 0.085)) first = fast;
+  if (fast && fast.score >= top.score - 0.085) first = fast;
   const seen = new Set();
   const local = d.fast.filter((h) => h.score >= top.score - 0.105);
   const candidates = [
@@ -127,27 +129,31 @@ function receiveInk(d) {
       candidates.findIndex((h) => !forms.some((a) => a !== p && a.want?.k === h.k)),
     );
   p.fast = d.fast;
-  if (p === exampleInk) {
-    playHit(p, 0);
-    return;
-  }
   playHit(p, i);
 }
 function playHit(p, idx, attempt = 0) {
   if (!p.hits?.length || p.searching) return;
   let i = (idx + p.hits.length) % p.hits.length;
-  if (p.mate?.want?.k === p.hits[i].k && p.hits.length > 1) i = (i + 1) % p.hits.length;
+  if (p.mate?.want?.k === p.hits[i].k && p.hits.length > 1 && !(p.range && p.mate.range))
+    i = (i + 1) % p.hits.length;
   const hit = p.hits[i],
     o = make(hit.k, hit.at);
   p.want = hit;
+  if (p.range && (p.range.k !== hit.k || p.range.at !== hit.at)) p.range = null;
   p.index = i;
   p.loading = true;
   p.error = false;
   dirty = true;
   const stamp = (p.stamp = (p.stamp || 0) + 1);
   function win(obj, h) {
-    if (stamp !== p.stamp || (p !== exampleInk && !forms.includes(p)) || !p.loading || obj.failed) return;
+    if (stamp !== p.stamp || !forms.includes(p) || !p.loading || obj.failed) return;
     p.loading = false;
+    if (p.range && p.range.k === h.k && p.range.at === h.at) {
+      obj.from = p.range.from;
+      obj.len = p.range.len;
+      obj.t = obj.from;
+      obj.changed = true;
+    }
     p.obj = obj;
     p.hit = p.saved = h;
     p.want = h;
@@ -165,7 +171,7 @@ function playHit(p, idx, attempt = 0) {
     saveInk();
   }
   o.ready.then((ob) => {
-    if (stamp !== p.stamp || (p !== exampleInk && !forms.includes(p)) || !p.loading) return;
+    if (stamp !== p.stamp || !forms.includes(p) || !p.loading) return;
     if (!ob.failed) return win(ob, hit);
     if ((p.saved?.k === hit.k && p.saved?.at === hit.at) || attempt >= 3) {
       p.loading = false;
@@ -180,7 +186,7 @@ function playHit(p, idx, attempt = 0) {
   // excerpt. Never display a thumbnail as a moving result.
   if (!hit.pack && !(p.saved?.k === hit.k && p.saved?.at === hit.at))
     setTimeout(() => {
-      if (stamp !== p.stamp || (p !== exampleInk && !forms.includes(p)) || !p.loading) return;
+      if (stamp !== p.stamp || !forms.includes(p) || !p.loading) return;
       const f = p.hits.find(
         (h, j) =>
           j > i && h.pack && h.k !== p.obj?.k && h.k !== p.mate?.want?.k && h.score > hit.score - 0.17,
@@ -188,40 +194,62 @@ function playHit(p, idx, attempt = 0) {
       if (f) make(f.k, f.at).ready.then((ob) => win(ob, f));
     }, 1700);
 }
+function freezeClay() {
+  return forms.map((p) => ({
+    id: p.id,
+    x: p.x,
+    y: p.y,
+    path: p.path,
+    query: p.query,
+    loop: p.loop,
+    color: p.color,
+    mate: p.mate?.id,
+    saved: p.want || p.hit || p.saved,
+    range: p.range,
+    frame: p.obj?.from,
+    duration: p.obj?.len,
+    choice: p.choice || 0,
+    layout: 3,
+    port,
+    small: p.small,
+  }));
+}
 function saveInk() {
   try {
-    localStorage.setItem(
-      sketchKey,
-      JSON.stringify(
-        forms.map((p) => ({
-          id: p.id,
-          x: p.x,
-          y: p.y,
-          path: p.path,
-          query: p.query,
-          loop: p.loop,
-          color: p.color,
-          mate: p.mate?.id,
-          saved: p.hit || p.saved,
-        })),
-      ),
-    );
+    localStorage.setItem(sketchKey, JSON.stringify(freezeClay()));
   } catch {}
 }
-function restoreInk() {
+function restoreInk(saved) {
   try {
-    let raw = JSON.parse(localStorage.getItem(sketchKey) || '[]').slice(-8);
-    for (let r of raw) {
+    const raw = saved || JSON.parse(localStorage.getItem(sketchKey) || '[]').slice(-8);
+    const old = forms;
+    forms = [];
+    focusInk = null;
+    listening = null;
+    for (const r of raw) {
       if (!Array.isArray(r.path) || r.path.length < 2 || r.query?.length !== 12) continue;
       inkNumber = Math.max(inkNumber, r.id);
-      let p = { ...r, mate: null, index: 0 };
+      const last = old.find(
+        (p) =>
+          p.query === r.query &&
+          p.hit &&
+          !p.loading &&
+          !p.searching &&
+          p.hit.k === r.saved?.k &&
+          p.hit.at === r.saved?.at,
+      );
+      const p = { ...(last || { index: 0 }), ...r, mate: null, open: false, dx: 0, dy: 0, z: 0, v: 0 };
       forms.push(p);
-      searchInk(p);
+      if (!last) searchInk(p);
+      else if (r.frame != null) {
+        p.obj = { ...last.obj, from: r.frame, len: r.duration, t: r.frame };
+      }
     }
     for (let p of forms) {
       p.mate = forms.find((a) => a.id === raw.find((r) => r.id === p.id).mate);
       keepOnPaper(p, pX(p), pY(p));
     }
+    if (raw.some((r) => !r.layout || r.port !== port)) gatherClay();
     focusInk = forms.at(-1);
   } catch {}
 }
@@ -235,24 +263,18 @@ function removeShape(p) {
   unjoin(p);
   forms = forms.filter((q) => q !== p);
   if (focusInk === p) focusInk = forms.at(-1);
+  if (listening === p) listening = null;
   saveInk();
   dirty = true;
 }
 function inkAudio() {
-  if (!focusInk?.obj) return [];
-  const p = focusInk;
-  if (p.mate?.obj && !p.open) return [p.obj, p.mate.obj];
-  return [p.obj];
-}
-function switchPaper(on) {
-  stopVoice();
-  drawing = on;
-  dirty = true;
-  resetFingers();
-  msg.style.opacity = 0;
-  if (!on) {
-    for (const o of items) geom(o);
+  if (!listening?.obj) return [];
+  const p = listening;
+  if (p.mate?.obj && !p.open) {
+    const first = Math.abs(pX(p) - pX(p.mate)) > 40 ? pX(p) < pX(p.mate) : pY(p) < pY(p.mate);
+    return first ? [p.obj, p.mate.obj] : [p.mate.obj, p.obj];
   }
+  return [p.obj];
 }
 function resetFingers() {
   for (const d of fingers.values()) clearTimeout(d.timer);
@@ -266,7 +288,16 @@ function resetFingers() {
 function editPair(p) {
   let b = p.mate;
   if (!b) return;
-  if (!p.obj || !b?.obj || p.obj.k === b.obj.k) {
+  if (Math.abs(pX(p) - pX(b)) > 40 ? pX(p) > pX(b) : pY(p) > pY(b)) [p, b] = [b, p];
+  if (
+    !p.obj ||
+    !b?.obj ||
+    p.loading ||
+    b.loading ||
+    p.searching ||
+    b.searching ||
+    (p.obj.k === b.obj.k && !(p.range && b.range && p.obj.from !== b.obj.from))
+  ) {
     hint('Wait for two different clips');
     return;
   }
@@ -282,12 +313,15 @@ function editPair(p) {
   });
   updateScene(dupe(p), dupe(b));
   study(false);
-  switchPaper(false);
+  listening = null;
+  penArmed = false;
+  scratch(0.18);
+  return true;
 }
 function keepOnPaper(p, x, y) {
-  let r = unit() * 0.145;
+  let r = clamp(unit() * 0.08, 26, 54);
   p.x = clamp(x, r, W - r) / W;
-  p.y = clamp(y, Math.min(r + 24, H * 0.28), H - r - 15) / H;
+  p.y = clamp(y, r, H - r) / H;
 }
 function strokePath(nodes, closed) {
   const a = new Path2D();
@@ -306,14 +340,15 @@ function where(x, y) {
     if (!p.geom) continue;
     let g = p.geom,
       d = Math.hypot(x - pX(p), y - pY(p));
-    if (d < 26) return { p, rim: false };
+    if (d < 21 && (p.loop || Math.min(...g.nodes.map((a) => gap(a, { x, y }))) < g.thick * 0.5 + 8))
+      return { p, rim: false };
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.lineWidth = g.thick + 22;
+    ctx.lineWidth = g.thick + 13;
     let contact = ctx.isPointInStroke(g.path, x, y) || (p.loop && ctx.isPointInPath(g.path, x, y));
-    ctx.lineWidth = Math.max(2, g.thick - 38);
+    ctx.lineWidth = Math.max(2, g.thick - 21);
     const inner = ctx.isPointInStroke(g.path, x, y) || (p.loop && ctx.isPointInPath(g.path, x, y));
     ctx.restore();
     if (contact) return { p, rim: !inner && d > 35 };
@@ -332,55 +367,40 @@ function join(p, q) {
   q.mate = p;
   let dx = pX(p) - pX(q),
     dy = pY(p) - pY(q);
-  const m = linkCenter(p),
-    u = unit();
-  // Make room along the long axis. Both images remain available under a thumb.
-  const vertical = H > W;
-  const sign = vertical ? (dy < 0 ? -1 : 1) : dx < 0 ? -1 : 1;
-  let side = clamp((vertical ? dx : dy) * 0.44, -0.13 * u, 0.13 * u);
-  const extent = (v, axis) =>
-    Math.max(...v.path.map((t) => Math.abs(t[axis]))) * u + (v.loop ? 0.052 : 0.134) * u;
-  let a = extent(p, vertical ? 1 : 0),
-    b = extent(q, vertical ? 1 : 0);
-  let span = vertical ? H : W,
-    first = sign < 0 ? a : b,
-    second = sign < 0 ? b : a;
-  const pad = vertical ? 62 : 20;
-  let interval = clamp(a + b + u * 0.21, u * 0.49, Math.max(u * 0.49, span - 2 * pad - a - b));
-  const lo = first + pad,
-    hi = span - pad - second;
-  const mid =
-    lo + interval / 2 > hi - interval / 2
-      ? span / 2
-      : clamp(vertical ? m.y : m.x, lo + interval / 2, hi - interval / 2);
-  const cross = vertical ? W : H;
-  const lateral = clamp(vertical ? m.x : m.y, cross * 0.41, cross * 0.59);
+  const m = linkCenter(p);
+  const z = freeArea();
+  const horizontal = port || z.w > z.h;
+  const cross = horizontal ? m.y : m.x;
+  const mid = horizontal ? m.x : m.y;
+  const extent = horizontal ? W : H;
+  const span = Math.min(extent * 0.49, unit() * 0.56);
+  const at = clamp(mid, span * 0.5 + unit() * 0.245, extent - span * 0.5 - unit() * 0.245);
+  const direction = horizontal ? dx : dy;
+  const sign = Math.abs(direction) < 5 ? (p.id < q.id ? -1 : 1) : Math.sign(direction);
   for (const [s, k] of [
-    [p, 1],
-    [q, -1],
+    [p, sign],
+    [q, -sign],
   ]) {
-    let a = pX(s),
-      b = pY(s);
-    const along = mid + (k * sign * interval) / 2,
-      across = lateral + k * side;
-    keepOnPaper(s, vertical ? across : along, vertical ? along : across);
-    s.dx = a - pX(s);
-    s.dy = b - pY(s);
+    const x = pX(s),
+      y = pY(s);
+    const along = at + (k * span) / 2,
+      across = cross + clamp((horizontal ? y : x) - cross, -22, 22);
+    keepOnPaper(s, horizontal ? along : across, horizontal ? across : along);
+    s.dx = x - pX(s);
+    s.dy = y - pY(s);
     s.pulse = 1;
   }
-  if (p.want && p.want.k === q.want?.k) playHit(p, p.index + 1);
+  if (p.want && p.want.k === q.want?.k && !(p.range && q.range)) playHit(p, p.index + 1);
   scratch(0.32);
 }
-function inkDown(e) {
-  let x = e.clientX,
-    y = e.clientY;
-  if (y < 54 && !fingers.size) {
-    switchPaper(false);
-    return;
-  }
-  msg.style.opacity = 0;
+function pickClay(x, y) {
   const knot = forms.find((p) => p.mate && gap({ x, y }, linkCenter(p)) < 22);
-  const { p, rim } = knot ? { p: knot } : where(x, y) || {};
+  return knot ? { p: knot, knot: true } : where(x, y);
+}
+function inkDown(e, { p, rim, knot }) {
+  const x = e.clientX,
+    y = e.clientY;
+  msg.style.opacity = 0;
   if (p && [...fingers.values()].some((f) => f.p === p)) return;
   let d = {
     x,
@@ -391,28 +411,29 @@ function inkDown(e) {
     began: performance.now(),
     moved: false,
     p,
-    kind: knot ? 'link' : p ? (rim ? 'rim' : 'move') : 'draw',
+    kind: knot ? 'link' : rim ? 'rim' : 'move',
   };
   if (p) {
-    focusInk = p;
+    listening = focusInk = p;
     d.ox = pX(p);
     d.oy = pY(p);
     d.orig = p.path;
     d.idx = p.index;
     d.base = p.mate ? Math.hypot(pX(p) - pX(p.mate), pY(p) - pY(p.mate)) : 0;
     forms = forms.filter((q) => q !== p).concat(p);
-  } else d.line = [{ x, y, t: e.timeStamp }];
+  }
   fingers.set(e.pointerId, d);
   dirty = true;
 }
 function tryNext(d, delta) {
   let p = d.p;
   if (!p.hits || !p.obj || p.searching) return;
-  let n = Math.max(0, Math.floor(delta / Math.max(54, unit() * 0.155)));
+  let n = Math.max(0, Math.floor(delta / Math.max(34, unit() * 0.113)));
   if (n === (d.rank || 0)) return;
   d.rank = n;
   scratch(0.13);
   clearTimeout(d.timer);
+  p.choice = (d.originalChoice ??= p.choice || 0) + n;
   d.timer = setTimeout(() => playHit(p, d.idx + n), 90);
 }
 function inkMove(e) {
@@ -420,20 +441,13 @@ function inkMove(e) {
     x = e.clientX,
     y = e.clientY,
     p = d.p;
-  if (!d.moved && Math.hypot(x - d.x0, y - d.y0) < (d.kind === 'draw' ? 4 : 7)) return;
+  if (!d.moved && Math.hypot(x - d.x0, y - d.y0) < 6) return;
   d.moved = true;
   dirty = true;
   const dx = x - d.x,
     dy = y - d.y;
   d.x = x;
   d.y = y;
-  if (d.kind === 'draw') {
-    for (let a of e.getCoalescedEvents?.() || [])
-      d.line.push({ x: a.clientX, y: a.clientY, t: a.timeStamp });
-    d.line.push({ x, y, t: e.timeStamp });
-    if (d.line.length > 900) d.line = d.line.filter((_, i) => i % 2 === 0);
-    return;
-  }
   p.open = false;
   if (d.kind === 'link') {
     if (!p.mate) return;
@@ -443,14 +457,10 @@ function inkMove(e) {
     return;
   }
   if (d.kind === 'rim') {
-    let u = unit();
+    let u = p.geom?.scale || unit();
     p.path = d.orig.map(([a, b, t]) => {
       let f = Math.exp(-((d.ox + a * u - d.x0) ** 2 + (d.oy + b * u - d.y0) ** 2) / (u * 0.19) ** 2);
-      return [
-        clamp(a + ((x - d.x0) * f) / u, -0.53, 0.53),
-        clamp(b + ((y - d.y0) * f) / u, -0.53, 0.53),
-        t,
-      ];
+      return [clamp(a + ((x - d.x0) * f) / u, -0.72, 0.72), clamp(b + ((y - d.y0) * f) / u, -0.72, 0.72), t];
     });
     return;
   }
@@ -460,7 +470,7 @@ function inkMove(e) {
   if (p.mate) tryNext(d, Math.hypot(pX(p) - pX(p.mate), pY(p) - pY(p.mate)) - d.base);
   else {
     d.target = forms.filter((q) => q !== p && !q.mate).sort((a, b) => distance(p, a) - distance(p, b))[0];
-    if (d.target && distance(p, d.target) > unit() * 0.38) d.target = null;
+    if (d.target && distance(p, d.target) > joinDistance()) d.target = null;
   }
 }
 function distance(p, q) {
@@ -472,35 +482,6 @@ function inkUp(e, cancel = false) {
   dirty = true;
   const p = d.p;
   clearTimeout(d.timer);
-  if (d.kind === 'draw') {
-    if (cancel) return;
-    if (!d.moved) {
-      if (
-        !forms.length &&
-        exampleInk?.obj &&
-        Math.abs(d.x - W / 2) < unit() * 0.46 &&
-        Math.abs(d.y - pY(exampleInk)) < unit() * 0.27
-      ) {
-        const s = exampleInk;
-        let p = { ...s, id: ++inkNumber, obj: s.obj, hit: s.hit, want: s.hit, pulse: 1 };
-        forms.push(p);
-        focusInk = p;
-        saveInk();
-        return;
-      }
-      hint(
-        forms.length
-          ? 'Hold a shape to enlarge · drag to the filmstrip to remove'
-          : 'Draw a line, a turn or a loop',
-      );
-      return;
-    }
-    let a = d.line.at(-1);
-    if (e.timeStamp - a.t > 40 || gap(a, { x: e.clientX, y: e.clientY }) > 2)
-      d.line.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
-    makeShape(d.line);
-    return;
-  }
   p.open = false;
   if (cancel) {
     p.path = d.orig;
@@ -508,7 +489,14 @@ function inkUp(e, cancel = false) {
     p.bowX = p.bowY = 0;
     return;
   }
-  if (d.moved && !p.mate && d.kind === 'move' && paperTarget(e.clientX, e.clientY) >= 0) {
+  if (
+    d.moved &&
+    !p.mate &&
+    !d.target &&
+    d.kind === 'move' &&
+    paperTarget(e.clientX, e.clientY) >= 0 &&
+    paperTarget(d.x0, d.y0) !== paperTarget(e.clientX, e.clientY)
+  ) {
     keepOnPaper(p, d.ox, d.oy);
     pasteDrawing(p, paperTarget(e.clientX, e.clientY));
     saveInk();
@@ -524,8 +512,12 @@ function inkUp(e, cancel = false) {
       if (e.timeStamp - d.stamp > 460) {
         unjoin(p);
         hint('Released', 1000);
-      } else editPair(p);
+      } else if (editPair(p)) {
+        parkPair(p);
+        hint('In the cut · trim the colored edges', 1350);
+      }
     } else if (e.timeStamp - d.stamp < 340 && p.hits?.length) {
+      p.choice = (p.choice || 0) + 1;
       playHit(p, p.index + 1);
       scratch(0.09);
     }
@@ -538,14 +530,16 @@ function inkUp(e, cancel = false) {
     d.target &&
     !d.target.mate &&
     forms.includes(d.target) &&
-    distance(p, d.target) < unit() * 0.39
-  )
+    distance(p, d.target) <= joinDistance()
+  ) {
     join(p, d.target);
-  else if (d.kind === 'rim') {
+    hint('Stretch for matches · swipe across the join to cut', 1900);
+  } else if (d.kind === 'rim') {
     const q = timedPath(p.path.map(([x, y, t]) => ({ x: x * unit(), y: y * unit(), t: t * 1000 })));
     if (q) {
       p.query = q;
-      p.hit = p.saved = null;
+      p.hit = p.want = p.saved = p.range = null;
+      p.loading = false;
       p.stamp = (p.stamp || 0) + 1;
       p.error = false;
       searchInk(p);
@@ -559,7 +553,9 @@ function inkUp(e, cancel = false) {
 const skin = document.createElement('canvas'),
   brush = skin.getContext('2d');
 function shapeGeometry(p, now) {
-  let u = unit(),
+  const full = unit();
+  const reach = Math.max(0.12, ...p.path.map((t) => Math.max(Math.abs(t[0]), Math.abs(t[1])))) * 2;
+  let u = full * (p.mate ? Math.min(0.74, 0.245 / reach) : p.small ? Math.min(0.82, 0.294 / reach) : 1),
     z = clamp(p.z || 0, 0, 1.04),
     x = pX(p) * (1 - z) + (W / 2) * z,
     y = pY(p) * (1 - z) + (H / 2) * z;
@@ -576,7 +572,7 @@ function shapeGeometry(p, now) {
         dy = m.y - y,
         len = Math.hypot(dx, dy) || 1;
       const toward = Math.max(0, (a * dx + b * dy) / len);
-      let force = Math.min(0.18, (len / u) * 0.31) * Math.min(1, toward * 3.8) ** 2;
+      let force = Math.min(0.115, (len / u) * 0.22) * Math.min(1, toward * 3.8) ** 2;
       a += (dx / len) * force;
       b += (dy / len) * force;
     }
@@ -586,7 +582,7 @@ function shapeGeometry(p, now) {
       t,
     };
   });
-  let thick = u * (p.loop ? 0.104 : 0.267) * grow;
+  let thick = Math.max(p.loop ? 19 : 43, full * (p.loop ? 0.062 : p.mate || p.small ? 0.155 : 0.203)) * grow;
   let xx = nodes.map((a) => a.x),
     yy = nodes.map((a) => a.y);
   let w = Math.max(...xx) - Math.min(...xx) + thick,
@@ -603,7 +599,18 @@ function shapeGeometry(p, now) {
   w *= factor;
   h *= factor;
   thick *= factor;
-  p.geom = { path: strokePath(nodes, p.loop), nodes, thick, x: cx - w / 2, y: cy - h / 2, w, h, cx, cy };
+  p.geom = {
+    scale: u,
+    path: strokePath(nodes, p.loop),
+    nodes,
+    thick,
+    x: cx - w / 2,
+    y: cy - h / 2,
+    w,
+    h,
+    cx,
+    cy,
+  };
 }
 function imprint(c, p, width, color) {
   c.lineJoin = 'round';
@@ -649,9 +656,14 @@ function traceInk(g, f, color) {
   dotInk(x, y, 3.5, color);
 }
 function phaseInk(p, now) {
-  if (voice && sig.startsWith('ink') && (p === focusInk || p === focusInk?.mate))
-    return (ac.currentTime - clock) % 1;
-  return reduce && !p.open ? 0 : ((now - (p.origin || 0)) / 1000) % 1;
+  const dur = (p.obj?.len || 12) / 12;
+  if (voice && sig.startsWith('ink') && (p === listening || p === listening?.mate)) {
+    let t = ac.currentTime - clock;
+    const first = inkAudio()[0];
+    if (first && first !== p.obj) t -= first.len / 12;
+    return (((t % dur) + dur) % dur) / dur;
+  }
+  return reduce && !p.open ? 0 : (((((now - (p.origin || 0)) / 1000) % dur) + dur) % dur) / dur;
 }
 function paintShape(p, now, example = false) {
   const g = p.geom,
@@ -671,7 +683,7 @@ function paintShape(p, now, example = false) {
   imprint(brush, p, 0, '#181815');
   brush.globalCompositeOperation = 'source-in';
   if (o?.img) {
-    let j = Math.min(35, o.from + Math.floor(f * 12));
+    let j = Math.min(35, o.from + Math.floor(f * o.len));
     let w = Math.max(g.w + 6, ((g.h + 6) * 4) / 3),
       h = w * 0.75;
     brush.drawImage(
@@ -699,12 +711,17 @@ function paintShape(p, now, example = false) {
   imprint(ctx, p, 7, p.color);
   ctx.drawImage(skin, 0, 0, width, height, a, b, width / ratio, height / ratio);
   if (!p.open) traceInk(g, f, p.color);
-  if (!example) {
+  if (
+    !example &&
+    (p.open || p.error || p.searching || p.loading || (focusInk === p && !p.mate && !fingers.size))
+  ) {
     let label = p.error
       ? 'Unavailable · tap for next'
       : p.loading || p.searching
         ? 'Finding motion…'
-        : o?.name || '';
+        : o
+          ? (p.range ? o.len + 'f' : p.index + 1 + '/' + p.hits.length) + ' · ' + o.name
+          : '';
     if (label) {
       const cap = Math.max(118, Math.min(210, W * 0.49, g.w + 50));
       ctx.font = '650 11px system-ui';
@@ -718,7 +735,7 @@ function paintShape(p, now, example = false) {
       if (p.mate && pY(p.mate) > pY(p) + 45) y = clamp(g.y - 17, 68, H - 35);
       if (p.mate && Math.abs(pY(p) - pY(p.mate)) < 50) y = clamp(g.y + g.h + 18, 60, H - 42);
       if (p.open) y = H - 30;
-      else y = clamp(y, 74, H - 65);
+      else y = clamp(y, 18, H - 18);
       ctx.fillStyle = '#151716';
       box(ctx, x - bw / 2, y - 11, bw, 22, 11);
       ctx.fill();
@@ -790,7 +807,7 @@ function neck(p, q, m, pre = false) {
       ctx.rotate(-t);
       film(
         o.obj,
-        o.obj.from + phaseInk(o, performance.now()) * 12,
+        o.obj.from + phaseInk(o, performance.now()) * o.obj.len,
         -dist * 1.25,
         -dist,
         dist * 2.5,
@@ -806,81 +823,33 @@ function joinDot(m, pre) {
   dotInk(x, y, 18, 'white');
   dotInk(x, y, 15, '#141715');
   if (pre) textInk('+', x, y + 6, 20, '#fff');
-  else {
-    ctx.beginPath();
-    for (let j = -8; j <= 8; j++) ctx.lineTo(x + j, y + Math.sin(j * 0.52) * 4);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = 'white';
-    ctx.stroke();
-  }
+  else scissors(x, y);
 }
-function cutTab() {
-  ctx.save();
-  let x = W - 84,
-    y = 9;
-  ctx.fillStyle = '#131616';
-  box(ctx, x, y, 75, 37, 19);
-  ctx.fill();
-  ctx.save();
-  box(ctx, x + 5, y + 5, 31, 27, 13);
-  ctx.clip();
-  const o = parts[0];
-  film(o, o.from, x + 3, y + 5, 36, 27);
-  ctx.restore();
-  textInk('Cut', x + 53, y + 23, 13, 'white');
-  ctx.restore();
-}
-function backdrop() {
-  const step = clamp(Math.round(unit() / 14), 21, 38);
-  ctx.fillStyle = '#f9f8f2';
-  ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#89a3b269';
-  for (let y = (H / 2) % step; y < H; y += step)
-    for (let x = (W / 2) % step; x < W; x += step) ctx.fillRect(x - 0.7, y - 0.7, 1.4, 1.4);
-}
-function intro(now) {
-  // The moving example is a real result, produced with the same query as touch.
-  const u = unit(),
-    y = H < 430 ? H * 0.39 : H * 0.425;
-  const p = exampleInk;
-  if (p) {
-    p.x = 0.5;
-    p.y = y / H;
-    shapeGeometry(p, now);
-    if (p.obj) paintShape(p, now, true);
-    else {
-      const g = p.geom;
-      ctx.save();
-      ctx.lineWidth = 8;
-      ctx.strokeStyle = tones[0];
-      ctx.lineCap = 'round';
-      ctx.stroke(g.path);
-      traceInk(g, reduce ? 0.65 : (now / 1400) % 1, tones[0]);
-      ctx.restore();
-    }
-  }
-  let ty = Math.min(H - 37, y + u * 0.29 + 44);
-  textInk('Draw a movement', W / 2, ty, clamp(u * 0.069, 21, 34));
-  textInk('A matching film plays inside your line.', W / 2, ty + 24, clamp(u * 0.034, 12, 16), '#42494a');
-}
-let exampleInk;
-function startExample() {
-  let path = [];
-  for (let i = 0; i <= 54; i++) {
-    let t = i / 54;
-    path.push([0.342 * (2 * t - 1), -0.154 * Math.sin((2 * t - 0.52) * Math.PI), t]);
-  }
-  let query = timedPath(path.map(([x, y, t]) => ({ x: x * 360, y: y * 360, t: t * 950 })));
-  exampleInk = { id: -1, path, query, color: tones[0], x: 0.5, y: 0.47, index: 0 };
-  searchInk(exampleInk);
-}
-function paintPaper() {
+function paintClay() {
   let now = performance.now();
-  backdrop();
   ctx.save();
-
+  ctx.beginPath();
+  ctx.rect(0, 0, W, H);
+  ctx.clip();
   const touches = [...fingers.values()];
-  if (!forms.length && !touches.length) intro(now);
+  if (!forms.length && !ink.length && !drag) guideStroke(now);
+  else if (
+    port &&
+    forms.length &&
+    !ink.length &&
+    !drag &&
+    !touches.length &&
+    !atlasOpen &&
+    msg.style.opacity === '0' &&
+    forms.every((p) => !p.geom || p.geom.y + p.geom.h < H - 58)
+  ) {
+    const message = focusInk?.mate
+      ? 'Stretch for matches · slash the join to cut'
+      : forms.length === 1
+        ? 'Draw another · slash the film to split it'
+        : 'Pull two together · drag a film into the cut';
+    textInk(message, W / 2, H - 14, clamp(W / 32, 11, 14), '#233038');
+  }
   let dots = [],
     held;
   for (let p of forms) {
@@ -899,56 +868,21 @@ function paintPaper() {
       dots.push([m, true]);
     }
   for (let p of forms) if (p !== held) paintShape(p, now);
+  for (const d of touches) {
+    if (!d.moved || d.kind !== 'move' || d.p.mate || d.target) continue;
+    const k = paperTarget(d.x, d.y);
+    if (k >= 0 && k !== paperTarget(d.x0, d.y0)) outlineTarget(k);
+  }
   for (let [m, pre] of dots) joinDot(m, pre);
   if (held) {
-    ctx.fillStyle = 'rgba(249,248,242,' + Math.min(0.92, held.z * 0.93) + ')';
+    ctx.fillStyle = 'rgba(249,248,242,' + Math.min(0.54, held.z * 0.55) + ')';
     ctx.fillRect(0, 0, W, H);
     paintShape(held, now);
   }
-  for (let d of touches)
-    if (d.line && d.line.length > 1) {
-      let path = strokePath(d.line, false);
-      ctx.lineJoin = ctx.lineCap = 'round';
-      ctx.lineWidth = 13;
-      ctx.strokeStyle = '#fff';
-      ctx.stroke(path);
-      ctx.lineWidth = 8;
-      ctx.strokeStyle = tones[inkNumber % tones.length];
-      ctx.stroke(path);
-      dotInk(d.x, d.y, 8, '#171919');
-      dotInk(d.x, d.y, 4, 'white');
-    }
-  if (forms.length && !touches.some((d) => d.line)) {
-    let p = focusInk || forms.at(-1);
-    let guide = p.open
-      ? 'Release to return'
-      : touches.some((d) => d.y >= H - 5)
-        ? 'Release to remove'
-        : forms.length === 1
-          ? 'Drag onto Left or Right · tap for another'
-          : p.mate
-            ? 'Stretch for matches · tap the join to cut'
-            : 'Pull two shapes together';
-    if (touches.some((d) => d.kind === 'link' && !d.moved)) guide = 'Hold to separate';
-    if (touches.some((d) => d.kind === 'rim')) guide = 'Release to search the new shape';
-    if (!held && (H > 420 || !forms.some((p) => p.geom.y + p.geom.h > H - 39)))
-      textInk(guide, W / 2, H - 17, clamp(W / 31, 11, 14));
-    if (p.obj && !held && H > 420)
-      textInk(
-        p.index + 1 + ' / ' + p.hits.length + '   ·   ' + (enabled ? kind(p.obj) : 'Muted'),
-        W / 2,
-        H - 35,
-        11,
-        '#424a4b',
-        'center',
-        'monospace',
-      );
-  }
-  if (!held) cutTargets();
+  if (touches.some((d) => d.y >= H && d.kind === 'move')) hint('Release to remove', 480);
   ctx.restore();
 }
 function inkTick(now, dt) {
-  if (!forms.length && !exampleInk) startExample();
   let anim = false;
   for (let p of forms) {
     let d = [...fingers.values()].find((d) => d.p === p);
@@ -967,9 +901,343 @@ function inkTick(now, dt) {
     }
     if (Math.abs(p.z - target) > 0.001 || d) anim = true;
   }
-  if (dirty || anim || now - paperTime > (reduce ? 250 : 40)) {
-    paint();
-    dirty = false;
+  if (anim || (!reduce && now - paperTime > (forms.length ? 50 : 78))) {
+    dirty = true;
     paperTime = now;
   }
+}
+// Measure free table space from the gathered films. No region is reserved:
+// strokes, clips, and saved edits can pass through these bounds freely.
+function freeArea() {
+  const bottom = home()[2][1] + oh / 2 + 20;
+  return port ? { x: 0, y: bottom, w: W, h: H - bottom } : { x: 0.566 * W, y: 0, w: 0.3 * W, h: H };
+}
+function joinDistance() {
+  return Math.min(unit() * 0.27, 116);
+}
+function gatherClay() {
+  const z = freeArea(),
+    n = forms.length;
+  const cols = port ? Math.min(n, Math.max(2, Math.ceil(n / 2))) : n > 3 ? 2 : 1;
+  let list = [];
+  for (const p of forms) {
+    if (list.includes(p)) continue;
+    list.push(p);
+    if (p.mate) list.push(p.mate);
+  }
+  list.forEach((p, i) => {
+    keepOnPaper(
+      p,
+      z.x + (((i % cols) + 0.5) * z.w) / cols,
+      z.y + ((Math.floor(i / cols) + 0.5) * z.h) / Math.ceil(n / cols),
+    );
+    p.small = n > 1;
+  });
+}
+function parkPair(p) {
+  const z = freeArea(),
+    q = p.mate;
+  const first = Math.abs(pX(p) - pX(q)) > 40 ? pX(p) < pX(q) : pY(p) < pY(q);
+  for (let [v, f] of [
+    [p, first ? 0.24 : 0.76],
+    [q, first ? 0.76 : 0.24],
+  ]) {
+    const x = pX(v),
+      y = pY(v);
+    keepOnPaper(v, z.x + z.w * (port ? f : 0.5), z.y + z.h * (port ? 0.5 : f));
+    v.dx = x - pX(v);
+    v.dy = y - pY(v);
+    v.small = true;
+  }
+}
+function scissors(x, y) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = 'white';
+  ctx.lineCap = 'round';
+  for (let dir of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(-5, dir * 4, 2.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-3, dir * 2.7);
+    ctx.lineTo(7, -dir * 5);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function guideStroke(now) {
+  const z = freeArea(),
+    cx = z.x + z.w / 2,
+    cy = z.y + z.h * 0.46;
+  const a = Math.min(z.w * 0.32, 145),
+    b = Math.min(z.h * 0.113, 33);
+  const nodes = Array.from({ length: 73 }, (_, i) => {
+    const t = i / 72;
+    return { x: cx + (t * 2 - 1) * a, y: cy + b * Math.sin(t * 6.283 + 0.3), t };
+  });
+  ctx.save();
+  guideLine = nodes;
+  const path = strokePath(nodes, false);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#52697599';
+  ctx.setLineDash([1, 6]);
+  ctx.lineWidth = 2.5;
+  ctx.stroke(path);
+  ctx.setLineDash([]);
+  const t = reduce ? 0.67 : (now % 3300) / 3300;
+  const j = Math.min(72, Math.floor(90 * t));
+  if (j > 0) {
+    ctx.strokeStyle = '#152427';
+    ctx.lineWidth = 3.3;
+    ctx.stroke(strokePath(nodes.slice(0, j + 1), false));
+  }
+  dotInk(nodes[j].x, nodes[j].y, 7, '#191915');
+  dotInk(nodes[j].x, nodes[j].y, 4.7, '#ffcb0e');
+  textInk('Draw a movement', cx, cy + b + 32, clamp(z.w * 0.053, 15, 22));
+  textInk('A film plays inside your line', cx, cy + b + 53, clamp(z.w * 0.036, 11, 14), '#364a51');
+  ctx.restore();
+}
+function crossSegment(a, b, c, d) {
+  const dx = b.x - a.x,
+    dy = b.y - a.y,
+    ex = d.x - c.x,
+    ey = d.y - c.y;
+  const den = dx * ey - dy * ex;
+  if (Math.abs(den) < 1e-5) return;
+  const u = ((c.x - a.x) * ey - (c.y - a.y) * ex) / den;
+  const v = ((c.x - a.x) * dy - (c.y - a.y) * dx) / den;
+  if (u < 0 || u > 1 || v < 0 || v > 1) return;
+  return { x: a.x + u * dx, y: a.y + u * dy, v };
+}
+// A straight transverse stroke is a blade only if it traverses existing clay.
+// The pen override lets another path cross the exact same spot as a search.
+function crossing(points) {
+  if (penArmed || points.length < 2 || !forms.length) return;
+  const a = points[0],
+    b = points.at(-1);
+  const length = gap(a, b);
+  if (length < 40) return;
+  const travel = points.slice(1).reduce((s, v, i) => s + gap(v, points[i]), 0);
+  if (travel > length * 1.14) return;
+  for (const p of forms) {
+    if (!p.mate || p.id > p.mate.id) continue;
+    const c = { x: pX(p), y: pY(p) },
+      d = { x: pX(p.mate), y: pY(p.mate) };
+    const hit = crossSegment(a, b, c, d);
+    if (hit && gap(hit, linkCenter(p)) < Math.max(25, gap(c, d) * 0.232) && gap(hit, b) > 14)
+      return { p, hit, pair: true };
+  }
+  for (const p of forms.slice().reverse()) {
+    if (p.mate || !p.geom || !p.obj || p.obj.len < 2 || p.loading || p.searching) continue;
+    const g = p.geom;
+    for (let j = 1; j < g.nodes.length; j++) {
+      const u = g.nodes[j - 1],
+        v = g.nodes[j],
+        hit = crossSegment(a, b, u, v);
+      if (!hit || gap(hit, b) < g.thick * 0.32 || gap(hit, a) < g.thick * 0.36) continue;
+      const t = u.t + (v.t - u.t) * hit.v;
+      if (t > 0.06 && t < 0.94) return { p, hit, t, j };
+    }
+  }
+}
+function splitClay({ p, hit, t, j }) {
+  const o = p.obj;
+  if (forms.length >= 8) {
+    hint('Drag a shape to the bottom strip to make room');
+    return;
+  }
+  const n = clamp(Math.round(o.len * t), 1, o.len - 1);
+  const a = p.path[j - 1],
+    b = p.path[j],
+    pivot = [a[0] + (b[0] - a[0]) * hit.v, a[1] + (b[1] - a[1]) * hit.v, t];
+  const pieces = [p.path.slice(0, j).concat([pivot]), [pivot, ...p.path.slice(j)]];
+  const stamp = performance.now();
+  const halves = pieces.map((raw, i) => {
+    const xs = raw.map((q) => q[0]),
+      ys = raw.map((q) => q[1]);
+    const x = (Math.min(...xs) + Math.max(...xs)) / 2,
+      y = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const path = raw.map(([u, v, f]) => [u - x, v - y, clamp((f - (i ? t : 0)) / (i ? 1 - t : t), 0, 1)]);
+    const from = o.from + (i ? n : 0),
+      len = i ? o.len - n : n;
+    const range = { k: p.hit.k, at: p.hit.at, from, len };
+    const q = {
+      ...p,
+      id: i ? ++inkNumber : p.id,
+      color: i ? tones[(inkNumber - 1) % tones.length] : p.color,
+      path,
+      range,
+      loop: false,
+      small: true,
+      geom: null,
+      obj: { ...o, from, len, t: from, changed: true },
+      origin: stamp,
+      dx: 0,
+      dy: 0,
+      z: 0,
+      v: 0,
+      pulse: 0.65,
+    };
+    keepOnPaper(q, pX(p) + x * unit(), pY(p) + y * unit());
+    return q;
+  });
+  const [l, r] = halves;
+  let x = pX(r) - pX(l),
+    y = pY(r) - pY(l);
+  if (Math.hypot(x, y) < 8) {
+    x = 1;
+    y = 0;
+  }
+  const shift = Math.max(21, (Math.max(joinDistance() + 24, unit() * 0.51) - Math.hypot(x, y)) / 2);
+  const norm = Math.hypot(x, y);
+  for (const [v, s] of [
+    [l, -1],
+    [r, 1],
+  ]) {
+    const u = pX(v),
+      w = pY(v);
+    keepOnPaper(v, u + (s * x * shift) / norm, w + (s * y * shift) / norm);
+    v.dx = u - pX(v);
+    v.dy = w - pY(v);
+  }
+  forms = forms.filter((o) => o !== p).concat(halves);
+  listening = focusInk = r;
+  saveInk();
+  scratch(0.28);
+  hint(n + ' + ' + (o.len - n) + ' frames · drag either piece into the cut', 2100);
+}
+function tableStroke(points, over) {
+  if (points.length < 2) return;
+  const xs = points.map((p) => p.x),
+    ys = points.map((p) => p.y);
+  const w = Math.max(...xs) - Math.min(...xs),
+    h = Math.max(...ys) - Math.min(...ys);
+  if (Math.max(w, h) < 23) return;
+  const closed = w >= 23 && h >= 23 && gap(points[0], points.at(-1)) <= Math.max(26, Math.hypot(w, h) * 0.33);
+  if (
+    !over &&
+    closed &&
+    (points.some((p) => inside(p.x, p.y, cut.g)) ||
+      (Math.min(...xs) < cut.x &&
+        Math.max(...xs) > cut.x &&
+        Math.min(...ys) < cut.y &&
+        Math.max(...ys) > cut.y)) &&
+    keepInk()
+  )
+    return;
+  const blade = !over && !closed && crossing(points);
+  if (blade) {
+    if (!blade.pair) return splitClay(blade);
+    const p = blade.p;
+    if (editPair(p)) {
+      parkPair(p);
+      unjoin(p);
+      saveInk();
+      hint('Cut made · drag the colored edges to trim', 1850);
+    }
+    return;
+  }
+  makeShape(points);
+}
+let guideLine = [];
+function takeExample(x, y) {
+  if (forms.length || !guideLine.some((pt) => Math.hypot(pt.x - x, pt.y - y) < 24)) return false;
+  makeShape(guideLine.map((p) => ({ ...p, t: p.t * 1000 })));
+  return true;
+}
+// While the finger is down, audition a measured second from the decoded table.
+// On lift the worker evaluates the entire gesture against every indexed window.
+function glimpse(d, line) {
+  if (line.length < 3) return;
+  const now = performance.now();
+  if (!d.checkedAt || now - d.checkedAt > 235) {
+    const q = timedPath(line);
+    if (!q) return;
+    let best = 0,
+      source = null,
+      frame = 0;
+    const { floor, scale } = tracks.meta;
+    for (const o of sources) {
+      if (!o.field || !o.img) continue;
+      for (let j = 0; j <= 12; j++) {
+        let dot = 0,
+          norm = 0;
+        for (let i = 0; i < 6; i++) {
+          const offset = (j + i) * 9;
+          const value = (k) => Math.sinh(o.field[offset + k] * scale[k]) * floor[k];
+          let x = value(1) + value(3),
+            y = value(2) + value(4);
+          const weight = 1 / Math.sqrt(0.2 + Math.hypot(x, y));
+          dot += (x * q[2 * i] + y * q[2 * i + 1]) * weight;
+          norm += (x * x + y * y) * weight * weight;
+        }
+        const score = dot / Math.sqrt(norm + 0.02);
+        if (score > best) {
+          best = score;
+          source = o;
+          frame = j * 2;
+        }
+      }
+    }
+    if (source && (source !== d.peek?.source || Math.abs(frame - d.peek.frame) > 4))
+      d.peek = { source, frame, at: now };
+    d.checkedAt = now;
+  }
+  if (!d.peek) return;
+  const xs = line.map((a) => a.x),
+    ys = line.map((a) => a.y);
+  const x = Math.min(...xs),
+    y = Math.min(...ys),
+    w = Math.max(...xs) - x,
+    h = Math.max(...ys) - y;
+  if (Math.max(w, h) < 28) return;
+  const { source, frame, at } = d.peek;
+  const thick = clamp(unit() * 0.145, 40, 76);
+  const g = {
+    path: strokePath(line, false),
+    nodes: line,
+    thick,
+    x: x - thick / 2,
+    y: y - thick / 2,
+    w: w + thick,
+    h: h + thick,
+    cx: x + w / 2,
+    cy: y + h / 2,
+  };
+  paintShape(
+    {
+      geom: g,
+      open: true,
+      origin: at,
+      obj: { img: source.img, from: frame, len: 12 },
+      color: tones[inkNumber % tones.length],
+    },
+    now,
+    true,
+  );
+  return true;
+}
+function paintStroke() {
+  const blade = crossing(ink),
+    path = strokePath(ink, false);
+  ctx.save();
+  ctx.lineCap = ctx.lineJoin = 'round';
+  if (!blade && drag && glimpse(drag, ink)) ctx.globalAlpha = 0.53;
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 11;
+  ctx.stroke(path);
+  ctx.strokeStyle = blade ? '#ef482a' : tones[inkNumber % tones.length];
+  ctx.lineWidth = 6;
+  ctx.stroke(path);
+  ctx.globalAlpha = 1;
+  const end = ink.at(-1);
+  dotInk(end.x, end.y, 7, '#161714');
+  dotInk(end.x, end.y, 3.8, 'white');
+  if (blade) {
+    dotInk(blade.hit.x, blade.hit.y, 16, '#121312');
+    scissors(blade.hit.x, blade.hit.y);
+  }
+  ctx.restore();
 }
