@@ -1,5 +1,5 @@
 "use strict";
-importScripts('find.js', 'score.js', 'edges.js', 'lines.js', 'whole.js');
+importScripts('find.js?5', 'score.js?5', 'edges.js', 'lines.js', 'whole.js');
 /* a third of the archive as edges. Asked for a line, or for a whole picture, it gives back its best few */
 let P = [], loaded = null; const seen = new Map(), open_ = async u => new Uint8Array(await new Response((await fetch(u)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 const each = hits => { const b = new Map(); for (const h of hits) { const o = b.get(h.n); if (!o || h.rank > o.rank) b.set(h.n, h); } return [...b.values()].sort((a, b) => b.rank - a.rank); };
@@ -19,6 +19,7 @@ onmessage = async ({ data: m }) => {
   if (m.whole) { await tones_(); const q = Whole.read(m.whole.cells, m.whole.w, m.whole.tone, spread(m.whole.cells, m.whole.w)), k = spread(q.wide, q.w); for (const f of P) if (!not.has(f.n)) { const s = Whole.likeness(q, whole(f)); out.push({ n: f.n, j: f.j, rank: s, f }); } const L = each(out).slice(0, 9); L.forEach(h => { h.seg = Whole.shared(h.f, k, q.w); delete h.f; }); return postMessage({ id: m.id, hits: L }); }
   const pr = prepare(m.line), Z = boxOf(m.line) * ROWS, T = pr.T.filter(t => t.size >= Z * .55 && t.size <= Z * 1.5);
   if (!T.length) T.push(pr.T.reduce((a, b) => Math.abs(b.size - Z) < Math.abs(a.size - Z) ? b : a));
-  for (const f of P) { if (not.has(f.n)) continue; const r = look(f, T, .05); if (!r) continue; const p = pr.u.p.map(q => [q[0] * r.k + r.x, q[1] * r.k + r.y]), h = stitches(f, p), real = h.reduce((a, b) => a + b) / STITCH; out.push({ n: f.n, j: f.j, real, h, p, rank: real + .22 * r.s + .12 * Math.min(1, r.k * ROWS / Z) }); }
+  const w = plain(m.line), at = w > 0 ? whereabouts(m.line, m.ar || 4 / 3, w) : null;
+  for (const f of P) { if (not.has(f.n)) continue; const r = look(f, T, .05, at); if (!r) continue; const p = pr.u.p.map(q => [q[0] * r.k + r.x, q[1] * r.k + r.y]), h = at ? honest(f, p, stitches(f, p), m.line, m.ar || 4 / 3, w) : stitches(f, p), real = h.reduce((a, b) => a + b) / STITCH; out.push({ n: f.n, j: f.j, real, h, p, rank: real + .22 * r.s + .12 * Math.min(1, r.k * ROWS / Z) }); }
   postMessage({ id: m.id, hits: each(out).slice(0, 9) });
 };

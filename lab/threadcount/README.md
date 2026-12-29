@@ -11,9 +11,11 @@ One picture, five needles. Whatever you ask with a needle is looked for in 1,382
 
 **Games**: *Thread* (ten pulls), *Quilt* (nine patches that each want something different; fewest pulls wins), *Till it snaps* (asks for 4% more every three links, no repeats, three snaps), *Wander* (no score, no end). Thread can also be passed round one phone (2 to 6, one shared thread), played in a room (2 to 6 phones, same picture for all, best pull leads on, two players on the same film both double), or sent as a dare link.
 
+**How to play**, at the top right, says it in three steps for the game and the needle in hand. It opens by itself the first time a game is chosen.
+
 **Points** = % real x how rare it is (for lines: long x twisty) x match cut x chain x new needle (x1.5 when it is not the same needle as last time), x2 if your own picture does it too, x1/2 if you did the same one before. Under 50% the thread snaps.
 
-- **% real**. Line: 64 stitches; one holds if there is a clear edge there running the same way and its neighbours hold too. Move: how closely the path and its pace agree. Look: how many degrees apart (0 is 100%, 24 is 50%), or how strongly the face shows it. Two: how alike the gap between the heads is. Whole: likeness, scaled so that a chance pair falls under half. These are measures of shape, not of meaning.
+- **% real**. Line: 64 stitches; one holds if there is a clear edge there running the same way and its neighbours hold too. A straight line has no shape of its own (hundreds of pictures would hold one at 100%), so the plainer a line is, the more its place, length and two ends count: stitches come undone where the edge sits elsewhere or runs on past yours. Move: how closely the path and its pace agree. Look: how many degrees apart (0 is 100%, 24 is 50%), or how strongly the face shows it. Two: how alike the gap between the heads is. Whole: likeness, scaled so that a chance pair falls under half. These are measures of shape, not of meaning.
 
 **Your own pictures** are read in the browser and kept in it (IndexedDB). They are never sent anywhere, and rooms and dares cannot carry them. A film gives 2 to 9 stills, and up to 14 seconds of it are watched for movement. Faces are read with MediaPipe, which is fetched from this folder (`face/`, about 14 MB) the first time you add something.
 
