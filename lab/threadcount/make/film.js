@@ -1,5 +1,5 @@
 /* the film at the end: ready, sheets of its frames, saved to a file */
-const g=require('./g.js'),L=g.L,fs=require('fs');const [,,tag,size,n='4',tune='strut',song]=process.argv;g(tag,size,async t=>{await t.p.addInitScript(k=>localStorage.setItem('threadcount.tune',k),tune);await t.go();const S=[L.circle,L.arch,L.wave,L.ess,L.star];
+const g=require('./g.js'),L=g.L,fs=require('fs');const [,,tag,size,n='4',tune='strut',song]=process.argv;g(tag,size,async t=>{await t.p.addInitScript(k=>localStorage.setItem('threadcount.tune2',k),tune);await t.go();const S=[L.circle,L.arch,L.wave,L.ess,L.star];
 for(let i=0;i<+n;i++){await t.draw(S[i%5]);await t.phase('show|pick');await t.pick(i%2);await t.phase('draw|end',12000)}
 const T0=Date.now();await t.p.evaluate(()=>{G.rounds=me().pulls;end()});await t.p.waitForFunction(()=>Movie.state?.ready,null,{timeout:40000});console.log(tag,'ready ms',Date.now()-T0,JSON.stringify(await t.p.evaluate(()=>Movie.state)));await t.w(900);await t.S();
 if(song){await t.p.setInputFiles('.tunes input',song);await t.w(500);await t.p.waitForFunction(()=>Movie.state?.ready&&Movie.state.tune=='own',null,{timeout:40000});console.log(tag,await t.p.evaluate(()=>JSON.stringify({bpm:Tune.own.bpm,first:Tune.own.first,from:Tune.from(Tune.own,Movie.plan.dur)})))}
