@@ -27,5 +27,5 @@ function honest(f, p, h, line, ar, w) { const q = resample(p, STITCH), l = resam
   const off = Math.min(.5, d * 2) / 2, A = Math.round(STITCH * w * (.25 * a + off)), B = Math.round(STITCH * w * (.25 * b + off)); return h.map((v, i) => i < A || i >= STITCH - B ? 0 : v); }
 const CHAIN = [1, 1.5, 2, 2.5, 3, 4];
 /* a pull of four or five needles twisted together is let off a little: 45% and 40% are enough */
-const BAR = [1, 1, 1, 1, .9, .8], points = r => r.real < HOLDS * BAR[r.kinds?.length || 1] - 1e-9 ? 0 : Math.round(r.real * 100 * (r.rare || r.long * r.twist) * (r.weave || 1) * (r.cut || 1) * (r.both ? 2 : 1) * (r.braid || 1) * (r.bonus || 1) * (r.again ? .5 : 1) * r.chain);
+const BAR = [1, 1, 1, 1, .9, .8], points = r => r.real < HOLDS * BAR[r.kinds?.length || 1] - 1e-9 ? 0 : Math.round(r.real * 100 * (r.rare || r.long * r.twist) * (r.weave || 1) * (r.cut || 1) * (r.both ? 2 : 1) * (r.braid || 1) * (r.bonus || 1) * (r.px || 1) * (r.again ? .5 : 1) * r.chain);
 if (typeof module !== 'undefined') module.exports = { stitches, near, turns, longX, twistX, points, lineLength, smooth, boxOf, CHAIN };

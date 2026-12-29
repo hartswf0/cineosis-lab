@@ -15,7 +15,7 @@ Look only works when someone (or something with a front, like a car) is in the p
 
 **Tricks** multiply a pull, up to x15: match cut, eyeline, shot/reverse shot, close-up, flashback, flash forward, into colour, montage, Kuleshov, full spool. `tricks.js` has the rules. The line under the title says which one is open next.
 
-**Games**: *Thread* (ten pulls), *Quilt* (nine patches that each want something different; fewest pulls wins), *Till it snaps* (asks for 4% more every three links, no repeats, three snaps), *Wander* (no score, no end). Thread can also be passed round one phone (2 to 6, one shared thread), played in a room (2 to 6 phones, same picture for all, best pull leads on, two players on the same film both double), or sent as a dare link.
+**Games**: *Eight reels* (three pulls to reach each target or you are out; keep something for your pocket between reels), *Thread* (ten pulls), *Quilt* (nine patches that each want something different; fewest pulls wins), *Till it snaps* (asks for 4% more every three links, no repeats, three snaps), *Wander* (no score, no end). Thread can also be passed round one phone (2 to 6, one shared thread), played in a room (2 to 6 phones, same picture for all, best pull leads on, two players on the same film both double), or sent as a dare link.
 
 **How to play**, at the top right, says it in three steps for the game and the needle in hand. It opens by itself the first time a game is chosen.
 
@@ -32,7 +32,9 @@ Rooms connect phones directly (WebRTC). The free public PeerJS server only intro
 - `app.js`: the table and the turns. `tricks.js`: who is there, tricks, twists, and the match cut. `needles.js`: the five ways of asking. `games.js`: the four games and the patches. `own.js`: your pictures. `score.js`: points. `net.js`: rooms.
 - `movie.js`: the film and saving it. `tune.js`: the tunes and finding the beat. `mux.js`: [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) 5.2.2, MIT licence, © 2023 Vanilagy; loaded only when a film is saved. `snd/N.mp3`: the old film's own sound for clip N, cut at the same moment as the clip (made by `make/snd.py`); `quiet` in `films.json` lists the 265 clips that have none, mostly silent films. In the film it plays under the music, muffled through the stroke until the picture opens. `tunes/` and `cov/`: 50 seconds each of seven instrumentals by Cool Radio, from [moto](https://github.com/hartswf0/moto), and their album covers. `tunes/polka.mp3`: 42 seconds of “Pixel Peeker Polka – faster” by Kevin MacLeod (incompetech.com), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), shortened.
 - `turn/`: one still each of 54 people, with where their eyes are (made by `make/spot/people.py` and `turnset.py`). Faces are placed and turned, never warped or blended.
-- `film/`: finished videos. `spot.mp4` is the 30-second ad (code in `make/spot/`); the others came out of the game.
+- `film/`: finished videos. `spot.mp4` is the 30-second ad (code in `make/spot/`); the others came out of the game. `no-circles.mp4` is made by `make/nocircles.js` from three search results that are not kept here.
+- `font/`: Shantell Sans, under the Open Font License beside it.
+- The film is cut to the song: `tune.js` holds how many notes are struck in each bar, busy bars get two shots, calm ones get one.
 - `worker.js`, `find.js`, `edges.js`, `lines.js`, `whole.js`: the search. `shapes.js`: movements and heads. `eyes.js`, `track.js`: watching your own film.
 - `v/N.bin`: one clip and its stills in one file. `edges*.bin`, `tones*.bin`: every still. `ways.json`: faces, pairs, things and movements. `films.json`: titles, years, sources.
 - `peer.js` is PeerJS 1.5.5 and `qr.js` qrcode-generator, both MIT. `face/` is MediaPipe Tasks Vision (Google, Apache 2.0).
