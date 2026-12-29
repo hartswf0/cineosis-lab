@@ -17,6 +17,14 @@ const tenth = v => Math.round(v * 10) / 10;
 const longX = p => tenth(Math.min(4, 1 + Math.max(0, lineLength(p) - .5) * 1.1)), twistX = p => tenth(Math.min(4, 1 + Math.max(0, turns(p) - .5) / 5.5));
 /* a match cut: the line is found where you drew it, at the size you drew it. a and b are the two lines, x and y the widths of the two pictures */
 function cutX(a, b, x, y) { let d = 0; for (let i = 0; i < a.length; i++) d += Math.hypot(a[i][0] - x / 2 - b[i][0] + y / 2, a[i][1] - b[i][1]); return tenth(1 + .5 * Math.max(0, 1 - d / a.length / .3)); }
+/* a straight line has no shape of its own: nearly every picture has an edge that would hold one. So the plainer a line is, the more its place, its length and its two ends count. 0 is a line with a shape, 1 a straight one */
+const plain = p => { const a = p[0], b = p.at(-1), l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < boxOf(p) * .5) return 0; const s = p.map(v => ((v[0] - a[0]) * (b[1] - a[1]) - (v[1] - a[1]) * (b[0] - a[0])) / l / l), bow = Math.max(...s) - Math.min(...s); return Math.max(0, Math.min(1, 1 - (bow - .06) / .34)) * Math.max(0, Math.min(1, 2 - turns(p) / 1.5)); };
+const whereabouts = (p, ar, w) => { const x = p.map(v => v[0]), y = p.map(v => v[1]); return { x: (Math.min(...x) + Math.max(...x)) / 2 - ar / 2, y: (Math.min(...y) + Math.max(...y)) / 2, k: boxOf(p), w }; };
+/* how far an edge runs on past the end of the line, 0..1. Running out of the picture counts as running on */
+function runsOn(f, q, m) { const a = q[m ? 63 : 0], b = q[m ? 55 : 8], l = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, dx = (a[0] - b[0]) / l, dy = (a[1] - b[1]) / l, w = ways([b, a], 0), N = 10; let k = 0; for (let i = 3; i < 3 + N; i++) { const x = Math.round(a[0] * ROWS + dx * i), y = Math.round(a[1] * ROWS + dy * i); if (x < 0 || y < 0 || x >= f.w || y >= ROWS || f.wide[y * f.w + x] & w) k++; else break; } return k / N; }
+/* the stitches a plain line keeps: the ones that are off come undone from the ends, the worse end first */
+function honest(f, p, h, line, ar, w) { const q = resample(p, STITCH), l = resample(line, STITCH), a = runsOn(f, q, 0), b = runsOn(f, q, 1); let d = 0; for (let i = 0; i < STITCH; i++) d += Math.hypot(l[i][0] - ar / 2 - q[i][0] + f.w / ROWS / 2, l[i][1] - q[i][1]); d /= STITCH;
+  const off = Math.min(.5, d * 2) / 2, A = Math.round(STITCH * w * (.25 * a + off)), B = Math.round(STITCH * w * (.25 * b + off)); return h.map((v, i) => i < A || i >= STITCH - B ? 0 : v); }
 const CHAIN = [1, 1.5, 2, 2.5, 3, 4];
 const points = r => r.real < HOLDS ? 0 : Math.round(r.real * 100 * (r.rare || r.long * r.twist) * (r.weave || 1) * (r.cut || 1) * (r.both ? 2 : 1) * (r.again ? .5 : 1) * r.chain);
 if (typeof module !== 'undefined') module.exports = { stitches, near, turns, longX, twistX, points, lineLength, smooth, boxOf, CHAIN };

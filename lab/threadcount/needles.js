@@ -3,11 +3,11 @@
    line: something shaped like this. move: something that goes this way. look: someone, or something, facing this way, or with this face.
    two: two people who stand like this. whole: a picture built like this one. */
 const KINDS = {
-  line: { name: 'Line', ask: 'Draw a line.', hint: 'It finds the same line in other films.', icon: '<path d="M5 19c5-15 9 9 19-10"/>' },
-  move: { name: 'Move', ask: 'Draw a movement.', hint: 'It finds what travels that way.', icon: '<path d="M4 20c6-1 7-11 15-12"/><path d="M14 5l6 2.500-4 5"/>' },
-  look: { name: 'Look', ask: 'Turn the head.', hint: 'It finds whoever looks that way.', icon: '<path d="M10 23v-3.500c-3-1.500-4.500-4-4.500-7A7.500 7.500 0 0 1 20 10l3 5h-2.500v3.500H17V23"/>' },
-  two: { name: 'Two', ask: 'Move the two heads.', hint: 'It finds two people who stand like that.', icon: '<circle cx="9" cy="11" r="4.500"/><circle cx="19.500" cy="11" r="4.500"/><path d="M2.500 23c0-7 12-8 11.700 0M14.200 23c0-7 11.500-8 11.500 0"/>' },
-  whole: { name: 'Whole', ask: 'Tap the picture.', hint: 'It finds pictures built like all of this one.', icon: '<rect x="4" y="6" width="20" height="16" rx="3"/><path d="M4 18l6-6 5 5 3-3 6 5"/>' } };
+  line: { name: 'Line', ask: 'Draw a line.', hint: 'It finds the same line in other films.', how: 'Draw on the picture. Bends and loops are worth more than a straight line.', icon: '<path d="M5 19c5-15 9 9 19-10"/>' },
+  move: { name: 'Move', ask: 'Draw a movement.', hint: 'It finds what travels that way.', how: 'Draw the way something travels. How fast you draw counts too.', icon: '<path d="M4 20c6-1 7-11 15-12"/><path d="M14 5l6 2.500-4 5"/>' },
+  look: { name: 'Look', ask: 'Turn the head.', hint: 'It finds whoever looks that way.', how: 'Drag the head to turn it, or choose a face. Then tap Find who.', icon: '<path d="M10 23v-3.500c-3-1.500-4.500-4-4.500-7A7.500 7.500 0 0 1 20 10l3 5h-2.500v3.500H17V23"/>' },
+  two: { name: 'Two', ask: 'Move the two heads.', hint: 'It finds two people who stand like that.', how: 'Drag the heads closer or apart. Then tap Find them.', icon: '<circle cx="9" cy="11" r="4.500"/><circle cx="19.500" cy="11" r="4.500"/><path d="M2.500 23c0-7 12-8 11.700 0M14.200 23c0-7 11.500-8 11.500 0"/>' },
+  whole: { name: 'Whole', ask: 'Tap the picture.', hint: 'It finds pictures built like all of this one.', how: 'Just tap the picture. It looks for one laid out the same way.', icon: '<rect x="4" y="6" width="20" height="16" rx="3"/><path d="M4 18l6-6 5 5 3-3 6 5"/>' } };
 const MOODS = [
   { name: 'Any face, or a thing', look: [] }, { name: 'Things only', look: [], car: true },
   { name: 'Smiling', look: [1.05], score: c => c[0] - c[1] * .6, least: .3 }, { name: 'Laughing', look: [1, .55], score: c => Math.min(c[0], c[1] * 2.2 + .1) + c[0] * .2, least: .4 },
@@ -38,7 +38,8 @@ const rareX = n => tenth(clamp(8.4 - 1.1 * Math.log2(n + 1), 1.5, 6));
 /* ---- the needle in hand, and what it puts on the picture */
 let needle = 'line', R = null, mood = 0, two = { x: .9, y: .06 }, turned = false, pad = null; const START_R = () => Heads.mul(Heads.turnY(.62), Heads.turnX(.08));
 const icon = k => `<svg viewBox="0 0 28 28" aria-hidden="true">${KINDS[k].icon}</svg>`;
-function tools() { const t = $('#tools'), on = phase === 'draw' || phase === 'home'; if (!on) return t.replaceChildren(); t.style.setProperty('--c', me().col); if (t.childElementCount) return [...t.children].forEach(b => b.setAttribute('aria-pressed', b.dataset.k === needle)); t.replaceChildren(...Object.keys(KINDS).map(k => { const b = make('button'); b.dataset.k = k; b.innerHTML = icon(k) + `<span>${KINDS[k].name}</span>`; b.setAttribute('aria-pressed', k === needle); b.onclick = () => { wake(); pluck(note(5), .04, .1); take(k); }; return b; })); }
+function tools() { tools_(); howDraw(); }
+function tools_() { const t = $('#tools'), on = phase === 'draw' || phase === 'home'; if (!on) return t.replaceChildren(); t.style.setProperty('--c', me().col); if (t.childElementCount) return [...t.children].forEach(b => b.setAttribute('aria-pressed', b.dataset.k === needle)); t.replaceChildren(...Object.keys(KINDS).map(k => { const b = make('button'); b.dataset.k = k; b.innerHTML = icon(k) + `<span>${KINDS[k].name}</span>`; b.setAttribute('aria-pressed', k === needle); b.onclick = () => { wake(); pluck(note(5), .04, .1); take(k); }; return b; })); }
 /* pick up a needle */
 async function take(k) {
   if (phase !== 'draw' && phase !== 'home' || !A) return; const c = A; stopHint(); needle = k; tools(); $('#pull').replaceChildren(); pad?.remove(); pad = null; unloop(c); c.g.replaceChildren(); tell(...wordsNow());

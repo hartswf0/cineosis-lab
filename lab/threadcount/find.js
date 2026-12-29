@@ -46,14 +46,15 @@ function hold(S, w, c, x, y) {
   return h;
 }
 /* best place in one picture */
-function look(f, T, floor) {
+function look(f, T, floor, at) {
+  const far = at ? (x, y, u, z) => .6 * at.w * Math.hypot((x + u.w * z / 2 - f.w / 2) / ROWS - at.x, (y + u.h * z / 2) / ROWS - at.y, (z / ROWS - at.k) / 2) : () => 0;
   let best = null;
   for (const t of T) { const c = t.c, xe = f.w - c.w - 2, ye = ROWS - c.h - 2; if (xe < 1 || ye < 1) continue;
     for (let y = 1; y <= ye; y += 2) for (let x = 1; x <= xe; x += 2) {
-      if (hold(f.wide, f.w, c, x, y) < c.n * .72) continue; const s = score(f, t.f, x, y) + t.bonus; if (s > floor && (!best || s > best.s)) best = { s, x, y, t };
+      if (hold(f.wide, f.w, c, x, y) < c.n * .72) continue; const s = score(f, t.f, x, y) + t.bonus - far(x, y, t.u, t.size); if (s > floor && (!best || s > best.s)) best = { s, x, y, t };
     } }
   if (!best) return null;
-  let b = best; for (const g of [.9, .95, 1, 1.05, 1.1]) { const t = template(best.t.u, best.t.size * g, best.t.f.n); for (let y = best.y - 3; y <= best.y + 3; y++) for (let x = best.x - 3; x <= best.x + 3; x++) { if (x < 0 || y < 0 || x + t.w >= f.w || y + t.h >= ROWS) continue; const s = score(f, t, x, y) + best.t.bonus; if (s > b.s) b = { s, x, y, size: t.size }; } }
+  let b = best; for (const g of [.9, .95, 1, 1.05, 1.1]) { const t = template(best.t.u, best.t.size * g, best.t.f.n); for (let y = best.y - 3; y <= best.y + 3; y++) for (let x = best.x - 3; x <= best.x + 3; x++) { if (x < 0 || y < 0 || x + t.w >= f.w || y + t.h >= ROWS) continue; const s = score(f, t, x, y) + best.t.bonus - far(x, y, best.t.u, t.size); if (s > b.s) b = { s, x, y, size: t.size }; } }
   const z = b.size || b.t.size, x1 = Math.min(f.w - 1, Math.ceil(b.x + b0(best).w * z)), y1 = Math.min(ROWS - 1, Math.ceil(b.y + b0(best).h * z)); let lit = 0, all = 0; // a picture that is all edges would hold any line: mark it down
   for (let y = b.y; y <= y1; y++) for (let x = b.x; x <= x1; x++) { all++; if (f.cells[y * f.w + x]) lit++; }
   b.s -= .6 * Math.max(0, lit / all - .3);
