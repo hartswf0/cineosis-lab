@@ -55,3 +55,10 @@ Rooms connect phones directly (WebRTC). The free public PeerJS server only intro
 - `v/N.bin`: one clip and its stills in one file. `edges*.bin`, `tones*.bin`: every still. `ways.json`: faces, pairs, things and movements. `films.json`: titles, years, sources.
 - `peer.js` is PeerJS 1.5.5 and `qr.js` qrcode-generator, both MIT. `face/` is MediaPipe Tasks Vision (Google, Apache 2.0).
 - `make/`: how it was packed, and the browser checks (page on port 8801, a local PeerJS server on 9017).
+
+## Chain (test page: `chain.html`)
+
+Draw a line, tap a face or tap a color. Up to three of them can be asked of one picture. The film you tap sets off films that show the same thing, and links that also share a color cost nothing, so color makes long chains. Each chain prints as a comic page.
+
+- `kin.json`: which films set each other off. CLIP and a color histogram only decide the order. Every film under a word was looked at (`make/kin-words.txt`); FACE comes from the face finder. Made by `make/kin.py`.
+- `make/ch.js`, `make/cs.js`: play it on several screens; failed lines, stray taps and double taps.
