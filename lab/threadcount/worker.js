@@ -9,5 +9,5 @@ onmessage = async ({ data: m }) => {
   const pr = prepare(m.line), Z = boxOf(m.line) * ROWS, T = pr.T.filter(t => t.size >= Z * .55 && t.size <= Z * 1.5), out = [], not = new Set(m.not);
   if (!T.length) T.push(pr.T.reduce((a, b) => Math.abs(b.size - Z) < Math.abs(a.size - Z) ? b : a));
   for (const f of P) { if (not.has(f.n)) continue; const r = look(f, T, .05); if (!r) continue; const p = pr.u.p.map(q => [q[0] * r.k + r.x, q[1] * r.k + r.y]), h = stitches(f, p), real = h.reduce((a, b) => a + b) / STITCH; out.push({ n: f.n, j: f.j, real, h, p, rank: real + .22 * r.s + .12 * Math.min(1, r.k * ROWS / Z) }); }
-  postMessage({ id: m.id, hits: out.sort((a, b) => b.rank - a.rank).slice(0, 4) });
+  postMessage({ id: m.id, hits: out.sort((a, b) => b.rank - a.rank).slice(0, 9) });
 };
