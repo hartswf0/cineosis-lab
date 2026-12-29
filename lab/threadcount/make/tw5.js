@@ -1,0 +1,9 @@
+/* all five needles in one pull, played by hand: the count, the cards, one that has all and one that nearly has */
+const g=require('./g.js'),L=g.L;const [,,tag,size,film]=process.argv;g(tag,size,async t=>{await t.go();for(const f of film?[+film]:[838,25]){await t.p.evaluate(async f=>{G.live||begin();await swap(f,++spell);await ready()},f);await t.w(900);
+await t.p.click('#tools [data-k=twist]');await t.w(300);const say=async k=>{await t.p.waitForFunction(k=>__g.s.twist?.length==k&&/^(\d+ p|Nothing)/.test(__g.s.say),k,{timeout:15000});const s=await t.st();console.log(tag,f,k,s.say,'|',s.hint)};
+await t.p.click('#tools [data-k=line]');await t.w(300);await t.draw(L.arch);await say(1);
+await t.p.click('#tools [data-k=look]');await t.w(300);await t.p.click('.find');await say(2);await t.p.click('#tools [data-k=two]');await t.w(300);await t.p.click('.find');await say(3);
+await t.p.click('#tools [data-k=whole]');await t.w(300);let r=(await t.st()).A.r;await t.p.mouse.click(r.x+r.w/2,r.y+r.h/2);await say(4);
+await t.p.click('#tools [data-k=move]');await t.w(300);r=(await t.st()).A.r;await t.p.mouse.move(r.x+r.w*.25,r.y+r.h*.55);await t.p.mouse.down();for(let i=1;i<=14;i++){await t.p.mouse.move(r.x+r.w*(.25+.5*i/14),r.y+r.h*(.55-.05*i/14));await t.w(16)}await t.p.mouse.up();await say(5);await t.S();
+await t.p.click('#acts .go');await t.phase('pick',15000);await t.w(500);await t.S();const s=await t.st(),who=await t.p.evaluate(()=>C.map(c=>c.r_.strands.length+':'+Math.round(c.r_.real*100)+'%:'+c.r_.pts));console.log(tag,who.join(' '));const q=s.C[f==25?0:s.C.length-1].r;await t.p.mouse.click(q.x+q.w/2,q.y+q.h/2);await t.w(1500);await t.S();await t.phase('draw',9000);await t.w(300)}
+await t.p.evaluate(()=>{G.rounds=me().pulls;end()});await t.w(1500);await t.S();await t.p.waitForFunction(()=>document.querySelector('.shelf'),null,{timeout:15000});await t.show('end')},{ms:100000})
