@@ -11,7 +11,7 @@ One picture, five needles. Whatever you ask with a needle is looked for in 1,382
 
 Look only works when someone (or something with a front, like a car) is in the picture, and Two when two people are. `who.json` says who is on every still.
 
-**Twist** lays two or more needles on one picture. Only pictures that have them all are left. x2.5, x5, x9, x15 for 2 to 5 strands.
+**Twist** lays two or more needles on one picture. Only pictures that have them all are left. x2.5, x5, x9, x20 for 2 to 5 strands. With four or five, each needle has to hold less by itself (the pull still has to average 45% or 40%), and pictures that miss just one are offered too, marked "4 of 5", showing and paid for the strands they have.
 
 **Tricks** multiply a pull, up to x15: match cut, eyeline, shot/reverse shot, close-up, flashback, flash forward, into colour, montage, Kuleshov, full spool. `tricks.js` has the rules. The line under the title says which one is open next.
 
