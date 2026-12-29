@@ -216,10 +216,18 @@ function paintThread() {
   traceButtons.forEach((b, i) => {
     const a = parts[i],
       g = a.g.pic,
-      line = !busy && !a.g.dock && g.w >= 96 && g.y >= 32 && g.h > 54 && traceOf(a);
+      // A button must never claim a parked icon or an adjacent film's drag area.
+      line =
+        !busy &&
+        !a.g.dock &&
+        g.w >= 96 &&
+        g.y >= 44 &&
+        g.h > 54 &&
+        canShowBranch(g.x + g.w - 44, g.y - 44, 44, 43.5) &&
+        traceOf(a);
     setHidden(b, !line);
     if (!line) return;
-    boxAt(b, g.x + g.w - 44, g.y - 39, 44);
+    boxAt(b, g.x + g.w - 44, g.y - 44, 44);
     if (b.line !== line) {
       b.line = line;
       b.setAttribute('aria-label', 'Follow movement in ' + a.name);

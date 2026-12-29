@@ -287,8 +287,20 @@ function pullIcon(o, icon, x, y, e) {
   return false;
 }
 function canShowBranch(x, y, w, h) {
+  const cutBox = cut.g;
+  if (cutBox.x < x + w && cutBox.x + cutBox.w > x && cutBox.y < y + h && cutBox.y + cutBox.h > y)
+    return false;
+  if (
+    portals.some(
+      (p) =>
+        !p.pin &&
+        Math.abs(p.x * W - (x + w / 2)) < w / 2 + p.w * 0.6 &&
+        Math.abs(p.y * H - (y + h / 2)) < h / 2 + p.h * 0.6,
+    )
+  )
+    return false;
   for (const c of icons.values())
-    if (c.x > x - 21 && c.x < x + w + 21 && c.y > y - 21 && c.y < y + h + 21) return false;
+    if (c.x > x - 26 && c.x < x + w + 26 && c.y > y - 26 && c.y < y + h + 26) return false;
   for (const o of sources) {
     const r = o.g;
     if (!r.dock && r.x < x + w && r.x + r.w > x && r.y < y + h && r.y + r.h > y) return false;
