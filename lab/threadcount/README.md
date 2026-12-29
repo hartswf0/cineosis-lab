@@ -9,6 +9,12 @@ One picture, five needles. Whatever you ask with a needle is looked for in 1,382
 - **Two**: move two heads near or apart; found as two people who stand like that.
 - **Whole**: tap the picture; found as pictures built alike: which way the edges run in each part, light and dark, main outlines.
 
+Look only works when someone (or something with a front, like a car) is in the picture, and Two when two people are. `who.json` says who is on every still.
+
+**Twist** lays two or more needles on one picture. Only pictures that have them all are left. x2.5, x5, x9, x15 for 2 to 5 strands.
+
+**Tricks** multiply a pull, up to x15: match cut, eyeline, shot/reverse shot, close-up, flashback, flash forward, into colour, montage, Kuleshov, full spool. `tricks.js` has the rules. The line under the title says which one is open next.
+
 **Games**: *Thread* (ten pulls), *Quilt* (nine patches that each want something different; fewest pulls wins), *Till it snaps* (asks for 4% more every three links, no repeats, three snaps), *Wander* (no score, no end). Thread can also be passed round one phone (2 to 6, one shared thread), played in a room (2 to 6 phones, same picture for all, best pull leads on, two players on the same film both double), or sent as a dare link.
 
 **How to play**, at the top right, says it in three steps for the game and the needle in hand. It opens by itself the first time a game is chosen.
@@ -21,7 +27,7 @@ One picture, five needles. Whatever you ask with a needle is looked for in 1,382
 
 Rooms connect phones directly (WebRTC). The free public PeerJS server only introduces them. Names, pulls and points go between the players' phones; nothing is stored. Some strict networks block this.
 
-- `app.js`: the table and the turns. `needles.js`: the five ways of asking. `games.js`: the four games and the patches. `own.js`: your pictures. `score.js`: points. `net.js`: rooms.
+- `app.js`: the table and the turns. `tricks.js`: who is there, tricks, twists, the match cut and the film at the end. `needles.js`: the five ways of asking. `games.js`: the four games and the patches. `own.js`: your pictures. `score.js`: points. `net.js`: rooms.
 - `worker.js`, `find.js`, `edges.js`, `lines.js`, `whole.js`: the search. `shapes.js`: movements and heads. `eyes.js`, `track.js`: watching your own film.
 - `v/N.bin`: one clip and its stills in one file. `edges*.bin`, `tones*.bin`: every still. `ways.json`: faces, pairs, things and movements. `films.json`: titles, years, sources.
 - `peer.js` is PeerJS 1.5.5 and `qr.js` qrcode-generator, both MIT. `face/` is MediaPipe Tasks Vision (Google, Apache 2.0).
