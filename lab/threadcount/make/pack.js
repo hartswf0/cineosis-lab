@@ -1,0 +1,7 @@
+/* one small file for each film: the clip, then its stills. And all the edges together, in three parts. */
+const {shots,stills}=require('./load.js'),fs=require('fs'),z=require('zlib');const drop=new Set([1378,334,526,1304,1233,1493,2036,1235,1103,2168,1744,1800,1854,1071,2056,1060,1485,1609,1131,326,613,1575,1571,1660,104,2352,1608,706,1764]);
+const L=require('./sel.json').filter(n=>!drop.has(n)),START=[1626,2082,1375,1277,2465,2500,1941,2497,375,2151,1240,2583,2480,1105,1381,2547,861,1459,512,1754,2466,2563,1038,1837,2204,1027];
+fs.rmSync('site/v',{recursive:true,force:true});fs.mkdirSync('site/v');const by={};for(const s of stills)(by[s.n]||(by[s.n]=[])).push(s);const parts=[[],[],[]],out=[];let total=0;
+L.forEach((n,i)=>{const s=shots[n],b=fs.readFileSync(`../own/site/v/${String(s[5]).padStart(3,'0')}.mp4`),cut=[s[6],...by[n].map(q=>s[7][q.j]||s[7][0])],f=Buffer.concat(cut.map(([o,l])=>b.subarray(o,o+l)));fs.writeFileSync(`site/v/${i}.bin`,f);total+=f.length;for(const q of by[n])parts[i%3].push(Buffer.from(q.cells));out.push([s[1],s[2],s[3],s[4],cut.map(c=>c[1]),by[n].map(q=>[q.t,q.w])])});
+parts.forEach((p,i)=>{const g=z.gzipSync(Buffer.concat(p),{level:9});fs.writeFileSync(`site/edges${i}.bin`,g);console.log('edges',i,g.length)});
+const start=START.map(n=>L.indexOf(n)).filter(i=>i>=0);fs.writeFileSync('site/films.json',JSON.stringify({films:out,start}));console.log(out.length,'films',stills.length&&out.reduce((s,f)=>s+f[5].length,0),'stills',total/1e6,'MB',START.length,start.length,fs.statSync('site/films.json').size);
