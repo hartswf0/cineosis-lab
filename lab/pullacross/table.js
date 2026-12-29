@@ -352,6 +352,7 @@ function draw(o) {
   ctx.strokeStyle = '#0009';
   box(ctx, x, y, w, h, 6);
   ctx.stroke();
+  paintReturn(original);
   if (o.cut && scale > 0.87 && y + h + 16 < H && H > 510) {
     const pair = reviewPair(review),
       t = review?.value && !review.p ? review.offset : o.t;
@@ -419,6 +420,7 @@ function paint() {
       ctx.fillText('≈', drag.x, drag.y + 8);
     }
   }
+  paintThread();
   paintClay();
   drawPortals();
   audition();
@@ -429,6 +431,7 @@ function paint() {
 function tick(now) {
   let dt = Math.min(0.075, (now - prev) / 1000) || 0;
   prev = now;
+  flushThreads();
   syncAudio();
   advanceReview(dt);
   inkTick(now, dt);
@@ -889,6 +892,7 @@ canvas.onpointerup = (e) => {
   if (!d.moved) {
     showUntil = 0;
     if (d.mode === 'strip') {
+      if (returnToCut(o)) return;
       let r = o.g.strip;
       o.t = clamp(Math.floor(((x - r.x) / r.w) * 36), 0, 35);
       o.from = clamp(o.t - (o.len >> 1), 0, 36 - o.len);

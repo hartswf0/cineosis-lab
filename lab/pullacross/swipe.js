@@ -9,7 +9,7 @@ function beside(p, i, step) {
   for (let k = 0; k < Math.abs(step); k++) {
     for (let j = 0; j < n; j++) {
       i = (i + dir + n) % n;
-      if (i === p.index || p.hits[i].k !== p.mate?.obj?.k) break;
+      if (i === p.index || allowedMatch(p, p.hits[i])) break;
     }
   }
   return i;

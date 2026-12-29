@@ -39,7 +39,7 @@ function timedPath(points) {
   }
   return norm < 1 ? null : vel.map((v) => v / Math.sqrt(norm));
 }
-function makeShape(points) {
+function makeShape(points, anchor = null, auto = false) {
   const xs = points.map((p) => p.x),
     ys = points.map((p) => p.y);
   let w = Math.max(...xs) - Math.min(...xs),
@@ -76,6 +76,7 @@ function makeShape(points) {
   forms.push(p);
   listening = focusInk = p;
   keepOnPaper(p, cx, cy);
+  beginThread(p, anchor, auto);
   searchInk(p);
   saveInk();
   scratch(0.14);
@@ -111,11 +112,16 @@ function receiveInk(d) {
     ...local.slice(4, 7),
     ...d.unique,
     ...d.fast,
-  ].filter((h) => h && !seen.has(h.family) && seen.add(h.family));
+  ].filter((h) => h && h.family !== p.seed && !seen.has(h.family) && seen.add(h.family));
   if (!candidates.length) {
     p.error = true;
     dirty = true;
     return;
+  }
+  // Keep the last few films reachable by swiping back, and lead with unseen matches.
+  if (p.recent?.length) {
+    const visited = new Set(p.recent);
+    candidates.sort((a, b) => Number(visited.has(a.k)) - Number(visited.has(b.k)));
   }
   p.hits = candidates;
   let i = p.saved ? candidates.findIndex((h) => h.k === p.saved.k && h.at === p.saved.at) : -1;
@@ -168,6 +174,7 @@ function playHit(p, idx, attempt = 0) {
     }
     p.pulse = 1;
     warmEdges(p);
+    resolveThread(p);
     dirty = true;
     saveInk();
   }
@@ -198,6 +205,9 @@ function playHit(p, idx, attempt = 0) {
 function freezeClay() {
   return forms.map((p) => ({
     id: p.id,
+    seed: p.seed,
+    recent: p.recent,
+    auto: p.auto,
     x: p.x,
     y: p.y,
     path: p.path,
@@ -306,6 +316,7 @@ function editPair(p) {
   invalidate();
   const dupe = (q) => ({
     ...q.obj,
+    linked: q.id,
     run: true,
     t: q.obj.from,
     dest: null,
@@ -990,7 +1001,13 @@ function guideStroke(now) {
   ctx.stroke(path);
   ctx.setLineDash([]);
   dotInk(nodes.at(-1).x, nodes.at(-1).y, 5, '#171916');
-  textInk('Draw to find a movement', cx, Math.min(H - 16, cy + b + 32), clamp(z.w * 0.04, 13, 17), '#38443f');
+  textInk(
+    'Draw the next shot’s movement',
+    cx,
+    Math.min(H - 16, cy + b + 32),
+    clamp(z.w * 0.04, 13, 17),
+    '#38443f',
+  );
   ctx.restore();
 }
 function crossSegment(a, b, c, d) {
@@ -1097,6 +1114,7 @@ function splitClay({ p, hit, t, j }) {
     v.dy = w - pY(v);
   }
   forms = forms.filter((o) => o !== p).concat(halves);
+  for (const card of parts) if (card.linked === p.id) delete card.linked;
   listening = focusInk = r;
   saveInk();
   scratch(0.28);
@@ -1133,7 +1151,8 @@ function tableStroke(points, over) {
     }
     return;
   }
-  makeShape(points);
+  const side = paperTarget(points[0].x, points[0].y);
+  makeShape(points, over && side >= 0 ? parts[side] : null);
 }
 let guideLine = [];
 function takeExample(x, y) {

@@ -14,6 +14,7 @@ function tableState() {
   return {
     cards: lineup.slice(0, -1).map((o) => ({
       id: o.s.id,
+      linked: o.linked,
       pack: !!o.row,
       start: o.start,
       from: o.from,
@@ -34,7 +35,7 @@ function tableState() {
 function revisionOf(t) {
   // Playback and z-order alone do not consume an undo step.
   return JSON.stringify([
-    t.cards.map((o) => [o.id, o.start, o.from, o.len, o.x, o.y]),
+    t.cards.map((o) => [o.id, o.linked, o.start, o.from, o.len, o.x, o.y]),
     t.cut.x,
     t.cut.y,
     t.loops,
@@ -72,6 +73,7 @@ function storeTable(t) {
 }
 function rememberTable(related = false) {
   if (!ready || restoringTable || sources.length !== 8) return;
+  syncRanges();
   const now = tableState(),
     sig = revisionOf(now);
   if (!related && baseline && sig !== baseline && previousTable) {
@@ -88,6 +90,7 @@ let previousTable = null;
 function restoreTable(state, fromHistory = false) {
   if (!validTable(state)) return false;
   restoringTable = true;
+  threadJobs.clear();
   invalidate();
   stopVoice();
   const nodes = recall(state.cards);
@@ -236,7 +239,16 @@ function pasteDrawing(p, k) {
     hint('That shot is already on the other side');
     return;
   }
-  const o = { ...p.obj, t: p.obj.from, run: true, changed: true, dest: null, x: pX(p), y: pY(p) };
+  const o = {
+    ...p.obj,
+    linked: p.id,
+    t: p.obj.from,
+    run: true,
+    changed: true,
+    dest: null,
+    x: pX(p),
+    y: pY(p),
+  };
   if (o.k === other.k) {
     const pair = parts.slice();
     pair[k] = o;

@@ -323,7 +323,7 @@ function persist() {
 function recall(ref) {
   return ref.map((r) => {
     let k = catalog.byId.get(r.id);
-    return make(k, null, r);
+    return Object.assign(make(k, null, r), { linked: r.linked });
   });
 }
 function restore() {

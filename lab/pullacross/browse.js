@@ -109,6 +109,14 @@ function reel(side, groupList) {
 function startBrowse(target, delta, pick = null, direct = false) {
   if (drag || fingers.size || penArmed || atlasOpen) return;
   prepSound();
+  if (!review && target < 2 && !pick) {
+    const drawing = linkedForm(parts[target]);
+    if (drawing && canPull(drawing)) {
+      focusInk = drawing;
+      target = 2;
+      direct = true;
+    }
+  }
   const inkTarget = target === 2;
   if (!review || review.target !== target) {
     if (review) endBrowse(false, true);
@@ -117,7 +125,7 @@ function startBrowse(target, delta, pick = null, direct = false) {
     const sequence = p
       ? p.hits
           .map((h, i) => ({ ...h, i, original: i === p.index && !!p.obj, via: 'Motion' }))
-          .filter((h) => h.original || p.mate?.obj?.k !== h.k)
+          .filter((h) => h.original || allowedMatch(p, h))
       : reel(target, pick?.groupList);
     if (sequence.length < 2) {
       hint('No alternate clips available');
@@ -218,6 +226,7 @@ function endBrowse(use, silent = false) {
     p.pulse = s.direct ? 0 : 1;
     warmEdges(p);
     listening = focusInk = p;
+    cutFromDrawing(p);
     saveInk();
   } else {
     const side = s.target;
