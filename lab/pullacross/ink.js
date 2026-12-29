@@ -205,6 +205,7 @@ function playHit(p, idx, attempt = 0) {
 function freezeClay() {
   return forms.map((p) => ({
     id: p.id,
+    pin: p.pin,
     seed: p.seed,
     recent: p.recent,
     auto: p.auto,
@@ -350,7 +351,7 @@ function strokePath(nodes, closed) {
 }
 function where(x, y) {
   for (let p of forms.slice().reverse()) {
-    if (!p.geom) continue;
+    if (p.pin || !p.geom) continue;
     let g = p.geom,
       d = Math.hypot(x - pX(p), y - pY(p));
     if (d < 21 && (p.loop || Math.min(...g.nodes.map((a) => gap(a, { x, y }))) < g.thick * 0.5 + 8))
@@ -407,7 +408,7 @@ function join(p, q) {
   scratch(0.32);
 }
 function pickClay(x, y) {
-  const knot = forms.find((p) => p.mate && gap({ x, y }, linkCenter(p)) < 22);
+  const knot = forms.find((p) => !p.pin && p.mate && !p.mate.pin && gap({ x, y }, linkCenter(p)) < 22);
   return knot ? { p: knot, knot: true } : where(x, y);
 }
 function inkDown(e, { p, rim, knot }) {
@@ -481,12 +482,15 @@ function inkMove(e) {
     });
     return;
   }
-  keepOnPaper(p, d.ox + x - d.x0, d.oy + y - d.y0);
+  if (parkInk(d)) return;
+  keepOnPaper(p, (d.startIcon?.x ?? d.ox) + x - d.x0, (d.startIcon?.y ?? d.oy) + y - d.y0);
   p.dx = clamp((p.dx || 0) - dx * 0.7, -48, 48);
   p.dy = clamp((p.dy || 0) - dy * 0.7, -48, 48);
   if (p.mate) tryNext(d, Math.hypot(pX(p) - pX(p.mate), pY(p) - pY(p.mate)) - d.base);
   else {
-    d.target = forms.filter((q) => q !== p && !q.mate).sort((a, b) => distance(p, a) - distance(p, b))[0];
+    d.target = forms
+      .filter((q) => q !== p && !q.mate && !q.pin)
+      .sort((a, b) => distance(p, a) - distance(p, b))[0];
     if (d.target && distance(p, d.target) > joinDistance()) d.target = null;
   }
 }
@@ -503,9 +507,30 @@ function inkUp(e, cancel = false) {
   p.open = false;
   if (releasePage(d, e, cancel)) return;
   if (cancel) {
+    p.pin = d.wasPin;
     p.path = d.orig;
     keepOnPaper(p, d.ox, d.oy);
     p.bowX = p.bowY = 0;
+    return;
+  }
+  if (d.kind === 'move' && d.moved && discardAt(e.clientX, e.clientY)) {
+    removeShape(p);
+    return;
+  }
+  if (d.startIcon && !d.moved) {
+    p.pin = null;
+    saveInk();
+    return;
+  }
+  if (d.kind === 'move' && d.moved && edgeAt(e.clientX, e.clientY)) {
+    d.x = e.clientX;
+    d.y = e.clientY;
+    parkInk(d);
+  }
+  if (d.kind === 'move' && d.moved && p.pin) {
+    unjoin(p);
+    saveInk();
+    listening = null;
     return;
   }
   if (
@@ -536,12 +561,9 @@ function inkUp(e, cancel = false) {
         hint('In the cut · trim the colored edges', 1350);
       }
     } else if (e.timeStamp - d.stamp < 340 && p.hits?.length) {
-      startBrowse(2, 1);
+      startBrowse(2, 1, null, true);
       scratch(0.09);
     }
-  } else if (d.kind === 'move' && e.clientY >= H) {
-    removeShape(p);
-    scratch(0.2);
   } else if (
     d.kind === 'move' &&
     !p.mate &&
@@ -600,6 +622,7 @@ function shapeGeometry(p, now) {
       t,
     };
   });
+  const moving = [...fingers.values()].find((d) => d.p === p && d.kind === 'move' && d.moved);
   let thick = Math.max(p.loop ? 19 : 43, full * (p.loop ? 0.062 : p.mate || p.small ? 0.155 : 0.203)) * grow;
   let xx = nodes.map((a) => a.x),
     yy = nodes.map((a) => a.y);
@@ -608,6 +631,12 @@ function shapeGeometry(p, now) {
   let cx = (Math.max(...xx) + Math.min(...xx)) * 0.5,
     cy = (Math.max(...yy) + Math.min(...yy)) * 0.5;
   let factor = 1 + (Math.min((W * 0.92) / w, (H * 0.81) / h, 2.75) - 1) * z;
+  if (moving && !p.pin) {
+    const edge = Math.min(moving.x, moving.y, W - moving.x, H - moving.y);
+    const f = clamp((edge - 26) / 50, 0, 1);
+    const small = Math.min(1, 52 / Math.max(w, h));
+    factor *= small + (1 - small) * f * f * (3 - 2 * f);
+  }
   for (let a of nodes) {
     a.x = (a.x - cx) * factor + cx + (W / 2 - cx) * z;
     a.y = (a.y - cy) * factor + cy + (H / 2 - cy) * z;
@@ -860,25 +889,26 @@ function paintClay() {
   ctx.rect(0, 0, W, H);
   ctx.clip();
   const touches = [...fingers.values()];
-  if (!forms.length && !ink.length && !drag && !review && !atlasOpen) guideStroke(now);
+  if (!forms.some((p) => !p.pin) && !ink.length && !drag && !review && !atlasOpen) guideStroke(now);
   let dots = [],
     held;
   for (let p of forms) {
+    if (p.pin) continue;
     shapeGeometry(p, now);
     if (p.z > 0.07) held = p;
-    if (p.mate && p.id < p.mate.id) {
+    if (p.mate && !p.mate.pin && p.id < p.mate.id) {
       let m = linkCenter(p);
       neck(p, p.mate, m);
       dots.push([m, false]);
     }
   }
   for (let d of touches)
-    if (d.target && !d.p.mate && !d.target.mate) {
+    if (d.target && !d.p.pin && !d.target.pin && !d.p.mate && !d.target.mate) {
       let m = { x: (pX(d.p) + pX(d.target)) / 2, y: (pY(d.p) + pY(d.target)) / 2 };
       neck(d.p, d.target, m, true);
       dots.push([m, true]);
     }
-  for (let p of forms) if (p !== held) paintShape(p, now);
+  for (let p of forms) if (!p.pin && p !== held) paintShape(p, now);
   for (const d of touches) {
     if (!d.moved || d.kind !== 'move' || d.p.mate || d.target) continue;
     const k = paperTarget(d.x, d.y);
@@ -890,7 +920,7 @@ function paintClay() {
     ctx.fillRect(0, 0, W, H);
     paintShape(held, now);
   }
-  if (touches.some((d) => d.y >= H && d.kind === 'move')) hint('Release to remove', 480);
+
   ctx.restore();
 }
 function inkTick(now, dt) {
@@ -898,7 +928,15 @@ function inkTick(now, dt) {
   let anim = false;
   for (let p of forms) {
     let d = [...fingers.values()].find((d) => d.p === p);
-    p.open = d && !d.grip && !d.inPreview && d.kind !== 'link' && !d.moved && now - d.began > 350;
+    p.open =
+      !p.pin &&
+      d &&
+      !d.edge &&
+      !d.grip &&
+      !d.inPreview &&
+      d.kind !== 'link' &&
+      !d.moved &&
+      now - d.began > 350;
     let delta = Math.min(dt, 0.032);
     p.z ??= 0;
     p.v ??= 0;
@@ -935,7 +973,7 @@ function gatherClay() {
   const cols = port ? Math.min(n, Math.max(2, Math.ceil(n / 2))) : n > 3 ? 2 : 1;
   let list = [];
   for (const p of forms) {
-    if (list.includes(p)) continue;
+    if (p.pin || list.includes(p)) continue;
     list.push(p);
     if (p.mate) list.push(p.mate);
   }
@@ -1041,7 +1079,7 @@ function crossing(points) {
       return { p, hit, pair: true };
   }
   for (const p of forms.slice().reverse()) {
-    if (p.mate || !p.geom || !p.obj || p.obj.len < 2 || p.loading || p.searching) continue;
+    if (p.pin || p.mate || !p.geom || !p.obj || p.obj.len < 2 || p.loading || p.searching) continue;
     const g = p.geom;
     for (let j = 1; j < g.nodes.length; j++) {
       const u = g.nodes[j - 1],

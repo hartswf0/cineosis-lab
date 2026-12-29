@@ -20,6 +20,11 @@ function invalidate() {
   selected = -1;
 }
 function updateScene(a, b) {
+  const slots = parts.map((o) => {
+    const v = previousTable?.cards[parts.indexOf(o)];
+    return v && v.id === o.s.id ? { x: v.x * W, y: v.y * H, pin: v.pin } : { x: o.x, y: o.y, pin: o.pin };
+  });
+
   let rest = sources.filter((o) => o !== a && o !== b && o.k !== a.k && o.k !== b.k);
   parts = [a, b];
   // Two independent ranges may reference the same film after a slice.
@@ -36,7 +41,12 @@ function updateScene(a, b) {
     }
   sources = [a, b, ...shelf].slice(0, 8);
   items = [...sources, cut];
-  arrange(true);
+  parts.forEach((o, i) => {
+    const s = slots[i];
+    o.pin = s.pin;
+    place(o, s.x, s.y);
+  });
+  order = [...sources.filter((o) => !parts.includes(o)), ...parts, cut];
   retainStash();
   for (const o of items) {
     if (!isFinite(o.x)) place(o, W / 2, H / 2, false);
@@ -136,14 +146,14 @@ function together(a, b) {
   study(true);
 }
 function target(d) {
-  if (d.o.cut) return null;
+  if (d.o.cut || d.o.pin) return null;
   let best = null,
     min = Infinity;
   for (const o of sources)
     if (o !== d.o && !o.g.dock) {
       let r = o.g,
         dist = Math.hypot((d.x - (r.x + r.w / 2)) / r.w, (d.y - (r.y + r.h / 2)) / r.h);
-      if (dist < 0.54 && dist < min) {
+      if (dist < 0.34 && dist < min) {
         best = o;
         min = dist;
       }
@@ -315,7 +325,10 @@ function snapshot() {
 }
 function persist() {
   try {
-    localStorage.setItem(storeKey, JSON.stringify(portals.map(({ pts, x, y, ref }) => ({ pts, x, y, ref }))));
+    localStorage.setItem(
+      storeKey,
+      JSON.stringify(portals.map(({ pts, x, y, ref, pin }) => ({ pts, x, y, ref, pin }))),
+    );
   } catch {
     hint('This browser keeps loops for this visit only');
   }
@@ -392,6 +405,7 @@ function drawPortals() {
   let now = performance.now();
   const active = drag?.mode === 'portal' && drag.portal;
   for (let p of active ? [...portals.filter((o) => o !== active), active] : portals) {
+    if (p.pin) continue;
     let f = p.born ? Math.exp(-(now - p.born) / 160) : 0,
       w = clamp(W * 0.155, 56, 99) * (1 - f) + (p.size || 80) * f,
       h = w * 0.91,
@@ -584,5 +598,5 @@ function chooseTile(d) {
   savedShelf = { group, y: scrollYpx };
   atlasOpen = false;
   group = -1;
-  startBrowse(slot, 0, { k: d.tile.k, groupList });
+  startBrowse(slot, 0, { k: d.tile.k, groupList }, true);
 }

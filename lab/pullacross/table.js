@@ -110,22 +110,14 @@ function place(o, x, y, animate = true) {
   }
 }
 function geom(o) {
-  const dist = Math.min(port ? o.y : o.x, T - (port ? o.y : o.x)) / T;
-  const dock = dist < 0.037,
-    f = clamp(dist / margin, 0, 1),
-    u = clamp((f - 0.74) / 0.26, 0, 1);
-  let scale = 0.265 + 0.35 * f + 0.385 * u * u * (3 - 2 * u);
-  let w = (o.cut ? ow : sw) * scale,
+  if (pinIcon(o)) return iconBox(o);
+  const dock = false;
+  const d = drag?.o === o && drag.mode === 'move' && drag.moved ? drag : null;
+  const edge = d ? Math.min(d.x, d.y, W - d.x, H - d.y) : 100;
+  const f = clamp((edge - 26) / 52, 0, 1);
+  const scale = 0.28 + 0.72 * f * f * (3 - 2 * f);
+  const w = (o.cut ? ow : sw) * scale,
     h = (o.cut ? oh : sh) * scale;
-  if (port && f < 0.72) {
-    w = spareSize();
-    h = w * 0.75 + 18;
-  }
-  if (!port && scale < 0.75) {
-    w = Math.min(w, H * 0.245, W * 0.118);
-    h = w * 0.75 + Math.max(18, w * 0.14);
-  }
-  if (dock) w = h = 48;
   let x = clamp(o.x - w / 2, 4, W - w - 4),
     y = clamp(o.y - h / 2, 4, H - h - 4);
   let stripH = dock ? 0 : h - w * 0.75,
@@ -137,66 +129,38 @@ function box(c, x, y, w, h, r) {
   c.roundRect(x, y, w, h, r);
 }
 function gridDraw() {
-  let docks = items.filter((o) => o.g.dock),
-    key = [W, H, ...docks.map((o) => [o.x | 0, o.y | 0])].join('_');
+  const pins = [...icons.values()].filter((c) => !c.rack);
+  const key = [W, H, ...pins.map((c) => [c.x | 0, c.y | 0])].join('_');
   if (key === gridKey) return;
   gridKey = key;
-  let c = grid.getContext('2d'),
-    L = port ? W : H;
+  const c = grid.getContext('2d');
   c.fillStyle = '#faf9f4';
   c.fillRect(0, 0, W, H);
-  c.save();
-  if (port) c.transform(0, 1, 1, 0, 0, 0);
-  let a = margin * T,
-    b = T - a,
-    step = clamp(T / 26, 26, 60);
-  c.fillStyle = '#3675a508';
-  c.fillRect(0, 0, a, L);
-  c.fillRect(b, 0, a, L);
-  function path(pts, color = '#3b73972a', w = 0.8) {
-    c.beginPath();
-    for (let p of pts) c.lineTo(...p);
-    c.lineWidth = w;
-    c.strokeStyle = color;
-    c.stroke();
-  }
-  for (let j = 1; j < Math.ceil((b - a) / step); j++) {
-    let x = a + (j * (b - a)) / Math.ceil((b - a) / step);
-    path([
-      [x, 0],
-      [x, L],
-    ]);
-  }
-  for (let side of [0, 1]) {
-    for (let j = 0; j < 11; j++) {
-      let x = a * (1 - (j / 11) ** 0.66);
-      if (side) x = T - x;
-      path(
-        [
-          [x, 0],
-          [x, L],
-        ],
-        j ? '#3b73972a' : '#39678165',
-        j ? 0.75 : 1.1,
-      );
-    }
-  }
-  for (let y = L / 2 - Math.floor(L / 2 / step) * step; y < L; y += step) {
-    let pts = [];
-    for (let i = 0; i <= 80; i++) {
-      let x = (T * i) / 80,
-        v = y;
-      for (let o of docks) {
-        let px = port ? o.y : o.x,
-          py = port ? o.x : o.y;
-        let t = clamp(1 - (px < T / 2 ? x : T - x) / a, 0, 1);
-        v += (py - v) * t * t * 0.85;
+  const step = clamp(Math.max(W, H) / 26, 26, 60);
+  c.beginPath();
+  // The grid bends locally around each parked film on any of the four edges.
+  for (const vertical of [true, false]) {
+    const across = vertical ? W : H,
+      along = vertical ? H : W;
+    for (let i = across / 2 - Math.floor(across / (2 * step)) * step; i < across; i += step) {
+      for (let j = 0; j <= along + 10; j += 10) {
+        let x = vertical ? i : j,
+          y = vertical ? j : i;
+        for (const p of pins) {
+          const dx = p.x - x,
+            dy = p.y - y,
+            t = Math.max(0, 1 - (dx * dx + dy * dy) / 8100);
+          x += dx * t * t * 0.5;
+          y += dy * t * t * 0.5;
+        }
+        if (j) c.lineTo(x, y);
+        else c.moveTo(x, y);
       }
-      pts.push([x, v]);
     }
-    path(pts);
   }
-  c.restore();
+  c.strokeStyle = '#3b73972a';
+  c.lineWidth = 0.8;
+  c.stroke();
 }
 function strip(o, start, n, r, k) {
   let count = clamp(Math.round(r.w / (r.h * 1.19)), 3, 12);
@@ -228,6 +192,7 @@ function split(k) {
   return { x: r.x + (k ? r.w * ratio : 0), w: r.w * (k ? 1 - ratio : ratio), y: r.y, h: r.h };
 }
 function bridge(o, k) {
+  if (o.pin || cut.pin) return;
   let a = sourceBand(displayFilm(o)),
     b = split(k),
     p = o.g;
@@ -313,6 +278,7 @@ function draw(o) {
     ctx.fillRect(p.x, p.y + p.h - 4, p.w, 4);
   } else {
     film(o, o.t, p.x, p.y, p.w, p.h);
+    paintPicture(original, k, p);
     strip(o, 0, 36, r, -1);
     if (k !== -1) {
       let a = sourceBand(o);
@@ -332,12 +298,12 @@ function draw(o) {
     }
     if (scale > 0.63 || k !== -1) marker(r.x + (r.w * o.t) / 36, r.y, r.h);
   }
-  if (!o.cut && !o.run && w > 60) {
+  if (!o.run && w > 60) {
     ctx.fillStyle = '#000b';
     ctx.beginPath();
-    ctx.arc(p.x + 19, p.y + 19, 14, 0, 7);
+    ctx.arc(p.x + p.w / 2, p.y + p.h / 2, 18, 0, 7);
     ctx.fill();
-    playIcon(p.x + 19, p.y + 19, false);
+    playIcon(p.x + p.w / 2, p.y + p.h / 2, false);
   }
   if (!o.cut && (o.failed || o.loading)) {
     ctx.fillStyle = '#161813cc';
@@ -380,13 +346,14 @@ function paint() {
   ctx.fillStyle = '#f8f7f2';
   ctx.fillRect(0, 0, W, viewH);
 
+  layoutIcons();
   for (let o of items) geom(o);
   gridDraw();
   ctx.drawImage(grid, 0, 0, W, H);
   parts.forEach(bridge);
   bridgeArt();
   order.filter((o) => !o.g.dock).forEach(draw);
-  order.filter((o) => o.g.dock).forEach(draw);
+  parts.forEach(paintLabel);
   if (drag?.mode === 'pull' || (drag?.mode === 'paper' && drag.o)) {
     let { x, y, o } = drag,
       k = which(x, y),
@@ -423,6 +390,8 @@ function paint() {
   paintThread();
   paintClay();
   drawPortals();
+  paintIcons();
+  optionGhost();
   audition();
   if (atlasOpen) sheet();
   bead();
@@ -488,36 +457,22 @@ function follow(x, reveal) {
   ob.t = ob.from + n;
   ob.run = false;
   if (reveal) {
-    if (ob.g.scale < 0.85 || ob.g.dock) place(ob, ...home()[k]);
+    if (ob.g.scale < 0.85 || ob.g.dock) ob.pin = null;
     raise(ob);
     showUntil = 0;
     hint(ob.name + '  ·  ' + seconds(ob, ob.t).toFixed(2) + ' s', 4100);
   }
 }
-function splice(o, k) {
+function splice(o, k, d = null) {
   invalidate();
-  const old = parts[k],
-    prior = parts.indexOf(o),
-    h = home();
-  if (old !== o) {
-    if (prior >= 0) {
-      parts[prior] = old;
-      place(old, ...h[prior]);
-    } else {
-      place(old, o.x, o.y);
-      old.run = true;
-    }
-    parts[k] = o;
-    place(o, ...h[k]);
-    raise(o);
-    raise(cut);
-  }
+  if (parts[k] !== o) swapInto(o, k, d);
+  activeSide = k;
   cut.t = k ? parts[0].len : 0;
   cut.run = true;
   o.run = true;
   dirty = true;
   study(false);
-  hint(o.name + '  ·  ' + o.len + ' frames in the cut');
+  write(el('announce'), o.name + ' in the cut. Undo available.');
 }
 function scatter(o) {
   let others = items.filter((v) => v !== o);
@@ -534,10 +489,7 @@ canvas.onpointerdown = (e) => {
   if (!ready || e.button !== 0) return;
   const x = e.clientX,
     y = e.clientY;
-  if (review?.direct && !fingers.size) {
-    const other = where(x, y)?.p;
-    if (other && other !== review.p) endBrowse(false, true);
-  }
+  if (review?.direct && !fingers.size) endBrowse(false, true);
   if (review) {
     const picked = review.p && where(x, y);
     if (picked?.p && picked.p === review.p) {
@@ -560,7 +512,13 @@ canvas.onpointerdown = (e) => {
     msg.style.opacity = 0;
     return;
   }
-  const picked = !penArmed && y < H && !atlasOpen && !drag && pickClay(x, y);
+  const icon = !penArmed && !atlasOpen && !drag && iconAt(x, y);
+  if (icon) {
+    prepSound();
+    canvas.setPointerCapture(e.pointerId);
+    if (pullIcon(icon, pinIcon(icon), x, y, e)) return;
+  }
+  const picked = !icon && !penArmed && y < H && !atlasOpen && !drag && pickClay(x, y);
   if (picked) {
     if (!asked) enable();
     else if (enabled && ac?.state === 'suspended') ac.resume();
@@ -590,14 +548,7 @@ canvas.onpointerdown = (e) => {
     msg.style.opacity = 0;
     dirty = true;
   };
-  if (y >= H) {
-    if (!atlasOpen && x >= toolsLeft()) {
-      start(x < toolsLeft() + 46 ? 'history' : 'paper', { began: e.timeStamp });
-      return;
-    }
-    start('bead');
-    return;
-  }
+  if (y >= H) return;
   if (atlasOpen) {
     start('sheet', { scroll: scrollYpx, tile: atlasRects.find((r) => inside(x, y, r)) });
     return;
@@ -607,15 +558,20 @@ canvas.onpointerdown = (e) => {
     start('ink', { over: true });
     return;
   }
-  const p = portals
-    .slice()
-    .reverse()
-    .find((p) => Math.hypot((p.x * W - x) / p.w, (p.y * H - y) / p.h) < 0.62);
+  const p =
+    !icon &&
+    portals
+      .filter((v) => !v.pin)
+      .reverse()
+      .find((p) => Math.hypot((p.x * W - x) / p.w, (p.y * H - y) / p.h) < 0.62);
   if (p) {
     let u = (x - p.x * W) / p.w,
       v = (y - p.y * H) / p.h;
     start('portal', {
       portal: p,
+      ox: p.x,
+      oy: p.y,
+      wasPin: p.pin,
       began: performance.now(),
       u,
       v,
@@ -625,14 +581,23 @@ canvas.onpointerdown = (e) => {
     return;
   }
   let o =
+    icon ||
     order
       .slice()
       .reverse()
-      .find((a) => a.g.dock && inside(x, y, a.g)) ||
-    order
-      .slice()
-      .reverse()
-      .find((a) => inside(x, y, a.g));
+      .find((a) => !a.g.dock && inside(x, y, a.g));
+  if (!o) {
+    const b = branchButtons.find((v) => !v.hidden && v.item && inside(x, y, v.bounds));
+    if (b) {
+      startBranch(b, x, y, e);
+      return;
+    }
+    const label = parts.find((a) => inside(x, y, a.label));
+    if (label) {
+      start('label', { source: label });
+      return;
+    }
+  }
   if (!o) {
     let band = bridgeHit(x, y);
     if (band) {
@@ -661,6 +626,10 @@ canvas.onpointerdown = (e) => {
         : null;
   drag = {
     end,
+    wasPin: o.pin,
+    startIcon: pinIcon(o),
+    grabX: o.g.x + o.g.w / 2,
+    grabY: o.g.y + o.g.h / 2,
     len: o.len,
     id: e.pointerId,
     o,
@@ -703,7 +672,8 @@ canvas.onpointermove = (e) => {
     d.o = focusInk.obj;
     return;
   }
-  if (d.mode === 'history' || d.mode === 'paper') return;
+  if (d.mode === 'option') return;
+  if (d.mode === 'history' || d.mode === 'paper' || d.mode === 'label') return;
   if (d.mode === 'bead') {
     if (dy < -16 && !atlasOpen) {
       fold();
@@ -723,6 +693,14 @@ canvas.onpointermove = (e) => {
     return;
   }
   if (d.mode === 'portal') {
+    if (!d.rim) {
+      d.portal.pin = edgeAt(x, y);
+      if (d.portal.pin) {
+        d.portal.x = d.ox;
+        d.portal.y = d.oy;
+        return;
+      }
+    }
     deform(d);
     return;
   }
@@ -731,15 +709,7 @@ canvas.onpointermove = (e) => {
     return;
   }
   if (d.mode === 'move') {
-    o.x = clamp(d.ox + dx, 8, W - 8);
-    o.y = clamp(d.oy + dy, 8, H - 8);
-    // A thumb rarely catches the exact middle of a moving image. Let
-    // contact with the bezel dock it regardless of the initial grab offset.
-    const edge = port ? y : x;
-    if (edge < 19 || edge > T - 19) {
-      if (port) o.y = edge < 19 ? 9 : H - 9;
-      else o.x = edge < 19 ? 9 : W - 9;
-    }
+    moveCard(d);
     let diff = x - d.last;
     if (Math.abs(diff) > 32) {
       if (d.dir && d.dir !== Math.sign(diff)) d.turns++;
@@ -800,6 +770,14 @@ canvas.onpointerup = (e) => {
     } else readyPen(!penArmed);
     return;
   }
+  if (d.mode === 'option') {
+    dropBranch(d, x, y);
+    return;
+  }
+  if (d.mode === 'label') {
+    if (!d.moved && d.source.s.page) window.open(d.source.s.page, '_blank', 'noopener');
+    return;
+  }
   if (d.mode === 'history') {
     goBack(e.timeStamp - d.began > 480);
     return;
@@ -817,6 +795,20 @@ canvas.onpointerup = (e) => {
   }
   if (d.mode === 'portal') {
     let p = d.portal;
+    if (d.moved && discardAt(x, y)) {
+      portals.splice(portals.indexOf(p), 1);
+      persist();
+      return;
+    }
+    if (d.startIcon && !d.moved) {
+      p.pin = null;
+      persist();
+      return;
+    }
+    if (d.moved && p.pin) {
+      persist();
+      return;
+    }
     if (!d.moved && e.timeStamp - d.stamp > 340) {
       scratch(0.1);
       return;
@@ -831,7 +823,7 @@ canvas.onpointerup = (e) => {
       updateScene(...ab);
       study(false);
       hint('Cut restored · drag a colored edge to trim');
-    } else if (y >= H + 5) {
+    } else if (discardAt(x, y)) {
       portals.splice(portals.indexOf(p), 1);
       hint('Loop released');
     }
@@ -843,8 +835,11 @@ canvas.onpointerup = (e) => {
       if (!d.over && takeExample(x, y)) {
         blank = 0;
       } else if (blank && performance.now() - blank < 375) {
+        for (const o of [...items, ...forms, ...portals]) o.pin = null;
         arrange(true);
         gatherClay();
+        saveInk();
+        persist();
         blank = 0;
         hint('Films gathered', 950);
       } else {
@@ -877,6 +872,13 @@ canvas.onpointerup = (e) => {
     return;
   }
   if (d.mode === 'move' && d.moved) {
+    moveCard({ ...d, x, y });
+    if (o.pin) return;
+    const side = paperTarget(x, y);
+    if (!o.cut && !parts.includes(o) && side >= 0) {
+      splice(o, side, d);
+      return;
+    }
     let b = target(d);
     if (b) {
       o.touch = d.pressure;
@@ -891,6 +893,16 @@ canvas.onpointerup = (e) => {
   }
   if (!d.moved) {
     showUntil = 0;
+    if (d.startIcon) {
+      if (d.wasPin) {
+        o.pin = null;
+        raise(o);
+        return;
+      }
+      if (!returnToCut(o)) splice(o, activeSide);
+      return;
+    }
+    if (d.mode === 'move' && touchPicture(o, x, y)) return;
     if (d.mode === 'strip') {
       if (returnToCut(o)) return;
       let r = o.g.strip;
@@ -900,7 +912,7 @@ canvas.onpointerup = (e) => {
       o.run = false;
       hint(o.name + '  ·  Drag this strip into the cut.');
     } else if (!o.cut && !parts.includes(o) && !o.g.dock && e.timeStamp - d.stamp < 420) {
-      startBrowse(activeSide, 0, { k: o.k });
+      startBrowse(activeSide, 0, { k: o.k }, true);
     } else {
       o.run = !o.run;
       if (o.cut) stopVoice();
@@ -930,8 +942,9 @@ canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
   if (fingers.has(e.pointerId)) return inkUp(e, true);
   if (drag?.id !== e.pointerId) return;
   let d = drag;
+  if (d.portal) Object.assign(d.portal, { pin: d.wasPin, x: d.ox, y: d.oy });
   if (d.o && d.mode !== 'paper')
-    Object.assign(d.o, { x: d.ox, y: d.oy, from: d.from, len: d.len, run: d.run, t: d.t });
+    Object.assign(d.o, { pin: d.wasPin, x: d.ox, y: d.oy, from: d.from, len: d.len, run: d.run, t: d.t });
   drag = null;
   ink = [];
   stretch = null;
@@ -972,8 +985,11 @@ window.onkeydown = (e) => {
   if (e.key === 'Escape') {
     if (atlasOpen) fold();
     else {
+      for (const o of [...items, ...forms, ...portals]) o.pin = null;
       arrange(true);
       gatherClay();
+      saveInk();
+      persist();
       rememberTable();
     }
   }

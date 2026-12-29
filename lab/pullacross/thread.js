@@ -175,7 +175,7 @@ const traceButtons = [0, 1].map((i) => {
   b.innerHTML =
     '<span><svg width="22" height="17" viewBox="0 0 22 18" aria-hidden="true"><polyline fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="' +
     (i ? '#75ceff' : '#ffce30') +
-    '"/></svg>Follow</span>';
+    '"/></svg></span>';
   b.onclick = () => followFilm(i);
   return b;
 });
@@ -216,10 +216,10 @@ function paintThread() {
   traceButtons.forEach((b, i) => {
     const a = parts[i],
       g = a.g.pic,
-      line = !busy && !a.g.dock && g.w >= 96 && g.h > 54 && traceOf(a);
+      line = !busy && !a.g.dock && g.w >= 96 && g.y >= 32 && g.h > 54 && traceOf(a);
     setHidden(b, !line);
     if (!line) return;
-    boxAt(b, g.x + 2, g.y + g.h - 43, 90);
+    boxAt(b, g.x + g.w - 44, g.y - 39, 44);
     if (b.line !== line) {
       b.line = line;
       b.setAttribute('aria-label', 'Follow movement in ' + a.name);
@@ -237,7 +237,7 @@ function paintThread() {
     r.x - (port ? 0 : W * 0.125) - 13,
     (port ? W : W * 0.56) - r.x - r.w - 13,
   );
-  const list = !busy && !r.dock && width >= 44 && p && canPull(p) ? optionsFor(p) : [];
+  const list = !busy && !r.dock && width >= 44 && p && !p.pin && canPull(p) ? optionsFor(p) : [];
   const height = Math.min((r.h - 12) * 0.5, Math.max(44, width * 0.81));
   branchButtons.forEach((b, i) => {
     const item = list[i];
@@ -250,6 +250,11 @@ function paintThread() {
     const right = i % 2,
       x = right ? r.x + r.w + 8 : r.x - 8 - width,
       y = r.y + r.h * 0.5 + (i < 2 ? -height - 5 : 5);
+    if (!canShowBranch(x, y, width, height)) {
+      setHidden(b, true);
+      return;
+    }
+    b.bounds = { x, y, w: width, h: height };
     boxAt(b, x, y, width);
     if (b.item !== item) {
       b.item = item;
@@ -284,7 +289,7 @@ function paintThread() {
 // Displaced shots double as return points. The picture still previews and
 // drags like any spare. Only its marked strip restores a complete earlier cut.
 function priorCut(o) {
-  if (o.cut || parts.includes(o) || o.g.dock || o.g.scale >= 0.75) return -1;
+  if (o.cut || parts.includes(o) || !o.g || o.g.scale >= 0.75) return -1;
   return historyStack.findLastIndex((s) => s.cards[0].id === o.s.id || s.cards[1].id === o.s.id);
 }
 function paintReturn(o) {

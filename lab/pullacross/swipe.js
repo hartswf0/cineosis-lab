@@ -70,6 +70,7 @@ function pullStart(d) {
   if (!g || d.kind === 'link' || !canPull(p)) return;
   const edge = peekSize(g);
   d.edge = d.x < g.x + edge ? -1 : d.x > g.x + g.w - edge ? 1 : 0;
+  if (d.edge && d.kind === 'rim') d.kind = 'move';
   d.page = g.w - 2 * edge;
   d.last = d.stamp;
   d.allowPull = true;
@@ -84,7 +85,8 @@ function pullMove(d, e) {
     !d.moved &&
     d.allowPull &&
     fingers.size === 1 &&
-    !d.lifted &&
+    (!d.lifted || d.edge) &&
+    (d.edge || d.inPreview) &&
     Math.abs(dx) > Math.abs(dy) * 1.34 &&
     (d.kind === 'move' || d.edge)
   ) {

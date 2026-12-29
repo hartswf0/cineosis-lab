@@ -126,7 +126,9 @@ function startBrowse(target, delta, pick = null, direct = false) {
       ? p.hits
           .map((h, i) => ({ ...h, i, original: i === p.index && !!p.obj, via: 'Motion' }))
           .filter((h) => h.original || allowedMatch(p, h))
-      : reel(target, pick?.groupList);
+      : direct && !pick
+        ? turnReel(target)
+        : reel(target, pick?.groupList);
     if (sequence.length < 2) {
       hint('No alternate clips available');
       return;
@@ -244,6 +246,7 @@ function endBrowse(use, silent = false) {
       const old = parts[side];
       invalidate();
       const pos = old.dest || old;
+      o.pin = old.pin;
       place(o, pos.x, pos.y, false);
       geom(o);
       o.changed = true;
@@ -256,6 +259,13 @@ function endBrowse(use, silent = false) {
       study(false);
     }
   }
+  if (!p && s.direct)
+    reels[s.target] = {
+      fixed: parts[1 - s.target],
+      current: parts[s.target],
+      sequence: s.sequence,
+      i: s.index,
+    };
   rememberTable();
   write(el('announce'), names[s.target] + ' now uses ' + o.name + '. Undo available.');
 }
@@ -303,7 +313,7 @@ function keyBrowse(e) {
     const target = Number(
       e.target.closest?.('.navigator')?.dataset.index ?? review?.target ?? (listening ? 2 : activeSide),
     );
-    startBrowse(target, dir);
+    startBrowse(target, dir, null, true);
     return true;
   }
   if (!review) return false;
@@ -326,7 +336,7 @@ function makeRail(i) {
     glyph('next') +
     '</button>';
   const [prev, title, next] = rail.children;
-  const start = (dir) => startBrowse(i, dir);
+  const start = (dir) => startBrowse(i, dir, null, true);
   prev.setAttribute('aria-label', 'Previous clip for ' + names[i].toLowerCase());
   next.setAttribute('aria-label', 'Next clip for ' + names[i].toLowerCase());
   prev.onclick = () => start(-1);
@@ -375,12 +385,12 @@ function makeRail(i) {
 }
 function bindReader() {
   railNodes = names.map((_, i) => makeRail(i));
-  el('back').textContent = 'Undo';
+  el('back').innerHTML = glyph('back');
   el('back').onclick = () => goBack();
-  el('redo').textContent = 'Redo';
+  el('redo').innerHTML = glyph('redo');
   el('redo').onclick = () => goBack(true);
-  el('draw').innerHTML = glyph('draw') + ' Draw';
-  el('library').innerHTML = glyph('archive') + ' Films';
+  el('draw').innerHTML = glyph('draw');
+  el('library').innerHTML = glyph('archive');
   function openShelf() {
     prepSound();
     slot = activeSide;
@@ -559,7 +569,7 @@ function placeRail(i) {
 }
 function updateReader() {
   if (!ready) return;
-  const s = review,
+  const s = review?.direct && review.phase !== 'failed' ? null : review,
     p = s?.p?.geom || cut.g.pic;
   setHidden(el('controls'), false);
   for (let i = 0; i < 3; i++) placeRail(i);
@@ -593,9 +603,20 @@ function updateReader() {
   }
   setHidden(el('back'), !historyStack.length);
   setHidden(el('redo'), !futureStack.length);
-  if (el('draw').getAttribute('aria-pressed') !== String(penArmed)) {
+  const removing = movingClay();
+  if (removing) {
+    if (!el('draw').classList.contains('discard')) {
+      el('draw').classList.add('discard');
+      el('draw').setAttribute('aria-label', 'Drop to remove');
+      el('draw').innerHTML =
+        '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>';
+      el('draw').removeAttribute('aria-pressed');
+    }
+  } else if (el('draw').getAttribute('aria-pressed') !== String(penArmed)) {
+    el('draw').classList.remove('discard');
+    el('draw').setAttribute('aria-label', penArmed ? 'Cancel drawing' : 'Draw over a film');
     el('draw').setAttribute('aria-pressed', penArmed);
-    el('draw').innerHTML = penArmed ? '× Cancel' : glyph('draw') + ' Draw';
+    el('draw').innerHTML = penArmed ? '× Cancel' : glyph('draw');
   }
   if (!s) {
     lastShown = '';

@@ -7,7 +7,7 @@ let historyStack = [],
   restoringTable = false;
 function positionOf(o) {
   const a = o.dest || o;
-  return { x: a.x / W, y: a.y / H, run: o.run, t: o.t };
+  return { pin: o.pin, x: a.x / W, y: a.y / H, run: o.run, t: o.t };
 }
 function tableState() {
   const lineup = [...parts, ...sources.filter((o) => !parts.includes(o)), cut];
@@ -29,20 +29,21 @@ function tableState() {
     width: W,
     height: H,
     places: [...home().slice(0, 2), ...Array.from({ length: 6 }, (_, i) => spare(i)), home()[2]],
-    loops: portals.map(({ x, y, pts, ref }) => ({ x, y, pts, ref })),
+    loops: portals.map(({ x, y, pts, ref, pin }) => ({ x, y, pts, ref, pin })),
   };
 }
 function revisionOf(t) {
   // Playback and z-order alone do not consume an undo step.
   return JSON.stringify([
-    t.cards.map((o) => [o.id, o.linked, o.start, o.from, o.len, o.x, o.y]),
+    t.cards.map((o) => [o.id, o.pin, o.linked, o.start, o.from, o.len, o.x, o.y]),
+    t.cut.pin,
     t.cut.x,
     t.cut.y,
     t.loops,
     t.clay
       .slice()
       .sort((a, b) => a.id - b.id)
-      .map((p) => [p.id, p.x, p.y, p.path, p.mate, p.range, p.choice]),
+      .map((p) => [p.id, p.pin, p.x, p.y, p.path, p.mate, p.range, p.choice]),
   ]);
 }
 function validTable(t) {
@@ -101,6 +102,7 @@ function restoreTable(state, fromHistory = false) {
   for (let i = 0; i < items.length; i++) {
     const o = items[i],
       v = all[i];
+    o.pin = v.pin;
     o.t = v.t || 0;
     o.run = !!v.run && (fromHistory || !reduce);
     let x = v.x,
@@ -289,6 +291,7 @@ function retainStash() {
     if (free[i]) put(o, free[i]);
   });
   function put(o, t) {
+    o.pin = t.pin;
     place(o, t.x * W, t.y * H);
   }
 }
