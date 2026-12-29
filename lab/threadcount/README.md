@@ -1,19 +1,26 @@
 # Thread Count
 
-Draw one line on a picture. 831 old films are searched for the same line, and you score by how much of it is really there.
-The best five (six on a wide screen) come to the table, sewn together. You pick one: it gives its points, and it is the next picture to draw on.
+One picture, five needles. Whatever you ask with a needle is looked for in 1,382 shots from 874 old films, and in your own photos and films. The best five (six on a wide screen) come to the table, sewn together. You pick one: it gives its points, and it is the next picture to pull from.
 
-**Points** = % real x long x twisty x match cut x chain (x2 if your line follows something real in your picture too, x1/2 if you drew the same shape before).
+**Needles**
+- **Line**: draw a line; found as an edge in other pictures.
+- **Move**: draw a movement; found as something that travels that way, at that pace.
+- **Look**: turn the head (or the little car, or pick an expression); found as people and things facing that way, or with that face.
+- **Two**: move two heads near or apart; found as two people who stand like that.
+- **Whole**: tap the picture; found as pictures built alike: which way the edges run in each part, light and dark, main outlines.
 
-- **% real**: the line is 64 stitches. A stitch holds if the found picture has a clear edge there running the same way, and its neighbours hold too. Solid colour held, thin white did not. Under 50% the thread snaps: no points, chain gone.
-- **Match cut**: up to x1.5 when the line is found where you drew it, at the size you drew it.
-- **Chain**: x1, 1.5, 2, 2.5, 3, 4. 
+**Games**: *Thread* (ten pulls), *Quilt* (nine patches that each want something different; fewest pulls wins), *Till it snaps* (asks for 4% more every three links, no repeats, three snaps), *Wander* (no score, no end). Thread can also be passed round one phone (2 to 6, one shared thread), played in a room (2 to 6 phones, same picture for all, best pull leads on, two players on the same film both double), or sent as a dare link.
 
-**Ways to play**: alone (six lines); one phone passed round (2 to 6, one shared thread); a room on everyone's own phone (2 to 6, same picture for all, best line leads on, two players on the same film both double); a dare link.
+**Points** = % real x how rare it is (for lines: long x twisty) x match cut x chain x new needle (x1.5 when it is not the same needle as last time), x2 if your own picture does it too, x1/2 if you did the same one before. Under 50% the thread snaps.
 
-Rooms connect phones directly (WebRTC). The free public PeerJS server only introduces them. Names, lines and points go between the players' phones; nothing is stored. Some strict networks block this.
+- **% real**. Line: 64 stitches; one holds if there is a clear edge there running the same way and its neighbours hold too. Move: how closely the path and its pace agree. Look: how many degrees apart (0 is 100%, 24 is 50%), or how strongly the face shows it. Two: how alike the gap between the heads is. Whole: likeness, scaled so that a chance pair falls under half. These are measures of shape, not of meaning.
 
-- `score.js`: what a line is worth. `worker.js`, `find.js`, `edges.js`, `lines.js`: the search. `app.js`: the game. `net.js`: rooms.
-- `v/N.bin`: one film clip and its stills in one file. `edges*.bin`: every still as edges. `films.json`: titles, years, sources.
-- `peer.js` is PeerJS 1.5.5, `qr.js` is qrcode-generator, both MIT.
+**Your own pictures** are read in the browser and kept in it (IndexedDB). They are never sent anywhere, and rooms and dares cannot carry them. A film gives 2 to 9 stills, and up to 14 seconds of it are watched for movement. Faces are read with MediaPipe, which is fetched from this folder (`face/`, about 14 MB) the first time you add something.
+
+Rooms connect phones directly (WebRTC). The free public PeerJS server only introduces them. Names, pulls and points go between the players' phones; nothing is stored. Some strict networks block this.
+
+- `app.js`: the table and the turns. `needles.js`: the five ways of asking. `games.js`: the four games and the patches. `own.js`: your pictures. `score.js`: points. `net.js`: rooms.
+- `worker.js`, `find.js`, `edges.js`, `lines.js`, `whole.js`: the search. `shapes.js`: movements and heads. `eyes.js`, `track.js`: watching your own film.
+- `v/N.bin`: one clip and its stills in one file. `edges*.bin`, `tones*.bin`: every still. `ways.json`: faces, pairs, things and movements. `films.json`: titles, years, sources.
+- `peer.js` is PeerJS 1.5.5 and `qr.js` qrcode-generator, both MIT. `face/` is MediaPipe Tasks Vision (Google, Apache 2.0).
 - `make/`: how it was packed, and the browser checks (page on port 8801, a local PeerJS server on 9017).

@@ -18,5 +18,5 @@ const longX = p => tenth(Math.min(4, 1 + Math.max(0, lineLength(p) - .5) * 1.1))
 /* a match cut: the line is found where you drew it, at the size you drew it. a and b are the two lines, x and y the widths of the two pictures */
 function cutX(a, b, x, y) { let d = 0; for (let i = 0; i < a.length; i++) d += Math.hypot(a[i][0] - x / 2 - b[i][0] + y / 2, a[i][1] - b[i][1]); return tenth(1 + .5 * Math.max(0, 1 - d / a.length / .3)); }
 const CHAIN = [1, 1.5, 2, 2.5, 3, 4];
-const points = r => r.real < HOLDS ? 0 : Math.round(r.real * 100 * r.long * r.twist * (r.cut || 1) * (r.both ? 2 : 1) * (r.again ? .5 : 1) * r.chain);
+const points = r => r.real < HOLDS ? 0 : Math.round(r.real * 100 * (r.rare || r.long * r.twist) * (r.weave || 1) * (r.cut || 1) * (r.both ? 2 : 1) * (r.again ? .5 : 1) * r.chain);
 if (typeof module !== 'undefined') module.exports = { stitches, near, turns, longX, twistX, points, lineLength, smooth, boxOf, CHAIN };
