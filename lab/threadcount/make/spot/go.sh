@@ -1,0 +1,2 @@
+cd /tmp/claude-0/s/267548595198/scratchpad/ad; rm -f seg/*; for s in $(seq 0 60 840); do echo $s; done | xargs -P4 -I{} sh -c 'python3 -I render.py {} $(({}+60)) seg/$(printf %03d {}).mp4 15'
+for f in seg/*.mp4; do echo "file '$PWD/$f'"; done > seg/list.txt; ffmpeg -v error -y -f concat -safe 0 -i seg/list.txt -i mix.wav -c:v copy -c:a aac -b:a 256k -shortest -movflags +faststart ad.mp4; echo finished
