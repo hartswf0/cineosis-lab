@@ -1,5 +1,5 @@
 "use strict";
-importScripts('find.js?14', 'score.js?14', 'edges.js', 'lines.js', 'whole.js');
+importScripts('find.js?15', 'score.js?14', 'edges.js', 'lines.js', 'whole.js');
 /* a third of the archive as edges. Asked for a line, or for a whole picture, it gives back its best few */
 let P = [], loaded = null; const seen = new Map(), open_ = async u => new Uint8Array(await new Response((await fetch(u)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 const each = hits => { const b = new Map(); for (const h of hits) { const o = b.get(h.n); if (!o || h.rank > o.rank) b.set(h.n, h); } return [...b.values()].sort((a, b) => b.rank - a.rank); };

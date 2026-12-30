@@ -1,6 +1,6 @@
 # Thread Count
 
-Draw a line on a picture. The game finds the same line in 1,382 shots from 874 old films, and in your own photos and films. Three films have it. Tap one: you get its points, and you draw on it next.
+Draw a line on a picture. The game finds the same line in 4,992 shots from 1,300 old films, and in your own photos and films. Three films have it. Tap one: you get its points, and you draw on it next.
 
 **Pages**
 - `index.html` (`chain.js`, `comic.js`): the game that opens. It was called Chain while it was a test. See "Chain" below.
@@ -21,7 +21,7 @@ The words on screen follow Simplified Technical English: short, active, one inst
 
 **The older games** are still here, with all five needles: add `?game=quilt`, `?game=snaps`, `?game=wander` or `?game=thread` to the address of `reels.html`. The rest of this page is about them and about how it all works.
 
-One picture, five needles. Whatever you ask with a needle is looked for in 1,382 shots from 874 old films, and in your own photos and films. The best five (six on a wide screen) come to the table, sewn together. You pick one: it gives its points, and it is the next picture to pull from.
+One picture, five needles. Whatever you ask with a needle is looked for in 4,992 shots from 1,300 old films, and in your own photos and films. The best five (six on a wide screen) come to the table, sewn together. You pick one: it gives its points, and it is the next picture to pull from.
 
 **Needles**
 - **Line**: draw a line; found as an edge in other pictures.
@@ -51,7 +51,7 @@ Look only works when someone (or something with a front, like a car) is in the p
 Rooms connect phones directly (WebRTC). The free public PeerJS server only introduces them. Names, pulls and points go between the players' phones; nothing is stored. Some strict networks block this.
 
 - `app.js`: the table and the turns. `play.js`: the live search, misses, glasses, the band and the rewards. `reels.js`: the eight reels. `tricks.js`: who is there, tricks, twists, and the match cut. `needles.js`: the five ways of asking. `games.js`: the four games and the patches. `own.js`: your pictures. `score.js`: points. `net.js`: rooms.
-- `movie.js`: the film and saving it. `tune.js`: the tunes and finding the beat. `mux.js`: [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) 5.2.2, MIT licence, © 2023 Vanilagy; loaded only when a film is saved. `snd/N.mp3`: the old film's own sound for clip N, cut at the same moment as the clip (made by `make/snd.py`); `quiet` in `films.json` lists the 265 clips that have none, mostly silent films. In the film it plays under the music, muffled through the stroke until the picture opens. `tunes/` and `cov/`: 50 seconds each of seven instrumentals by Cool Radio, from [moto](https://github.com/hartswf0/moto), and their album covers. `tunes/polka.mp3`: 42 seconds of “Pixel Peeker Polka – faster” by Kevin MacLeod (incompetech.com), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), shortened.
+- `movie.js`: the film and saving it. `tune.js`: the tunes and finding the beat. `mux.js`: [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) 5.2.2, MIT licence, © 2023 Vanilagy; loaded only when a film is saved. `snd/N.mp3`: the old film's own sound for clip N, cut at the same moment as the clip (made by `make/snd.py`); `quiet` in `films.json` lists the 824 clips that have none, mostly silent films. In the film it plays under the music, muffled through the stroke until the picture opens. `tunes/` and `cov/`: 50 seconds each of seven instrumentals by Cool Radio, from [moto](https://github.com/hartswf0/moto), and their album covers. `tunes/polka.mp3`: 42 seconds of “Pixel Peeker Polka – faster” by Kevin MacLeod (incompetech.com), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), shortened.
 - `turn/`: one still each of 54 people, with where their eyes are (made by `make/spot/people.py` and `turnset.py`). Faces are placed and turned, never warped or blended.
 - `film/`: finished videos. `spot.mp4` is the 30-second ad (code in `make/spot/`); the others came out of the game. `no-circles.mp4` is made by `make/nocircles.js` from three search results that are not kept here.
 - `font/`: Shantell Sans, under the Open Font License beside it.
@@ -67,6 +67,18 @@ Draw a line, tap a face or tap a color. Up to three of them can be asked of one 
 
 - `kin.json`: which films set each other off. CLIP and a color histogram only decide the order. Every film under a word was looked at (`make/kin-words.txt`); FACE comes from the face finder. Made by `make/kin.py`.
 - `make/ch.js`, `make/cs.js`: play it on several screens; failed lines, stray taps and double taps.
+
+## The bigger archive (December 2026)
+
+The game grew from 1,382 to 4,992 shots. The 3,610 new ones come from Cineosis (this lab): 426 films that were missing, and more shots of films already here. Films on painful or official subjects were left out. Shots 0 to 1381 keep their numbers, so old links, dares and rooms still open.
+
+- All new films are marked public domain by the Internet Archive.
+- Pictures: a machine chose 4,158; four reviewers then looked at each one and took out about 350. The word of each new link comes from that review. First and last frames were only screened by CLIP, and the flagged ones looked at.
+- A new shot has one still. Only faces were found in them: the older games' pairs, things and movements know the first 1,382 shots only.
+- `find.js` tests 32 places at once (one bit each). It gives exactly the same answers as before in half the time (`make/grow/same.js`).
+- Chain: close matches come first, looser ones only if there are fewer than six films. A free color link must be a closer color than before, so that asking for more gives a longer chain (`make/bal.js`).
+- `kin.json` also holds `first` (115 first pictures picked by eye), `cut` (when a clip changes to another shot, so a panel stops before it) and `skip` (stills too dark, blurred or doubled to use in Chain).
+- `make/grow/`: the steps, in order: `sel`, `th`, `emb`, `sheet`, `final`, `get`, `proc`, `semb`, `build`, `cuts`, `cutpick`, `kin`, `ends`.
 
 ## With friends
 

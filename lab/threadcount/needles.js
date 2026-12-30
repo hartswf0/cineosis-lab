@@ -15,7 +15,7 @@ const MOODS = [
   { name: 'Eyes lowered', look: [0, 0, 0, 0, 1.15], score: c => c[4] - c[0] * .3, least: .54 }, { name: 'Brows raised', look: [0, .1, 1, 0, 0, 0, 0, 1], score: c => (c[2] + c[7]) / 2 - c[0] * .3, least: .4 }];
 const Ways = {
   model: null, moods: null, heads: [], things: [], pairs: [], moves: [], got: null,
-  load() { return this.got ||= (async () => { const get = f => fetch(f).then(r => { if (!r.ok) throw Error(f); return r.json(); }), [w, m, x] = await Promise.all([get('ways.json'), get('head.json'), get('moods.json')]), g = Math.PI / 180, H = Heads; this.model = m; this.moods = x;
+  load() { return this.got ||= (async () => { const get = f => fetch(f).then(r => { if (!r.ok) throw Error(f); return r.json(); }), [w, m, x] = await Promise.all([get('ways.json?15'), get('head.json'), get('moods.json')]), g = Math.PI / 180, H = Heads; this.model = m; this.moods = x;
     this.heads.push(...w.heads.map(q => ({ n: q[0], j: q[1], t: q[3], x: q[4], y: q[5], h: q[6], z: q[7], R: [q.slice(8, 11), q.slice(11, 14), q.slice(14, 17)], c: q.slice(17, 25) })));
     this.things.push(...w.things.map(q => ({ n: q[0], j: q[1], t: q[2], what: q[3], c: q[7], h: q[8], k: q[9][0], thing: true, R: H.mul(H.turnZ(q[6] * g), H.mul(H.turnX(q[5] * g), H.turnY(-q[4] * g))) })));
     this.pairs.push(...w.pairs.map(q => ({ n: q[0], j: q[1], t: q[2], x: q[3], y: q[4], v: q[5], s: q[6], k: q[7][0] }))); this.addMoves(w.moves.map(q => ({ n: q[0], j: q[1], t: q[2], d: q[3], own: q[4], p: q[5] }))); })().catch(e => { this.got = null; throw e; }); },

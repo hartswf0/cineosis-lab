@@ -38,20 +38,35 @@ function score(f, t, x, y) { // 0..1: how much of the line is there, less what c
   return s / t.n - .8 * Math.max(0, worst / t.n - .05);
 }
 const b0 = b => b.t.u;
-/* a quick look: how many of 18 places along the line have an edge that runs the right way. Kept small so that it gets fast at once. */
-function hold(S, w, c, x, y) {
-  const X = c.X, Y = c.Y, M = c.M, o = c.o, n = c.n; let h = 0, i = 0;
-  for (; i < 8; i++) { const k = o[i]; if (S[(y + Y[k]) * w + x + X[k]] & M[k]) h++; }
-  if (h < 5) return 0; for (; i < n; i++) { const k = o[i]; if (S[(y + Y[k]) * w + x + X[k]] & M[k]) h++; }
-  return h;
+/* A quick look, for 32 places at once: how many of 18 places along the line have an edge that runs the right way. Each picture keeps, for each pair of directions, one bit for each cell that has such an edge.
+   Shift the rows by the shape of the line, add them up bit by bit, and every place that holds enough of it is one bit in the answer. */
+const PAIR_B = new Uint8Array(256); for (let i = 0; i < 8; i++) PAIR_B[1 << i | 1 << (i + 1) % 8] = i;
+function bitsOf(f) {
+  const q = (f.w + 31 >> 5) + 1, B = new Int32Array(8 * ROWS * q + q + 4), S = f.wide, w = f.w;
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < w; x++) { const v = S[y * w + x]; if (!v) continue; const any = v | v >> 1 | v << 7; for (let d = 0; d < 8; d++) if (any >> d & 1) B[(d * ROWS + y) * q + (x >> 5)] |= 1 << (x & 31); }
+  f.q = q; return f.bits = B;
 }
+const ODD_B = 0xAAAAAAAA | 0;
+function rowBits(B, q, c, y, W, need_b) { /* places x = 32 W .. 32 W + 31 in row y */
+  let a = 0, b = 0, d = 0, e = 0, g = 0; const X = c.X, Y = c.Y, D = c.D, o = c.o, n = c.n;
+  for (let i = 0; i < n; i++) {
+    const k = o[i], j = (D[k] * ROWS + y + Y[k]) * q + W + (X[k] >> 5), s = X[k] & 31, v = s ? B[j] >>> s | B[j + 1] << 32 - s : B[j];
+    let t = a & v; a ^= v; let u = b & t; b ^= t; t = d & u; d ^= u; u = e & t; e ^= t; g |= u;
+    if (i === 7 && !(e | d & (a | b))) return 0; /* fewer than 5 of the first 8, everywhere */
+    if (i === 7) need_b.m = e | d & (a | b);
+  }
+  /* 13 or more of 18: 16 and up, or 8 + 4 + 1 and up */
+  return need_b.m & (g | e & d & (a | b));
+}
+const need_b = { m: 0 };
 /* best place in one picture */
 function look(f, T, floor, at) {
   const far = at ? (x, y, u, z) => .6 * at.w * Math.hypot((x + u.w * z / 2 - f.w / 2) / ROWS - at.x, (y + u.h * z / 2) / ROWS - at.y, (z / ROWS - at.k) / 2) : () => 0;
   let best = null;
   for (const t of T) { const c = t.c, xe = f.w - c.w - 2, ye = ROWS - c.h - 2; if (xe < 1 || ye < 1) continue;
-    for (let y = 1; y <= ye; y += 2) for (let x = 1; x <= xe; x += 2) {
-      if (hold(f.wide, f.w, c, x, y) < c.n * .72) continue; const s = score(f, t.f, x, y) + t.bonus - far(x, y, t.u, t.size); if (s > floor && (!best || s > best.s)) best = { s, x, y, t };
+    const B = f.bits || bitsOf(f), q = f.q; if (!c.D) c.D = Uint8Array.from(c.M, m => PAIR_B[m]);
+    for (let y = 1; y <= ye; y += 2) for (let W = 0; W <= xe >> 5; W++) for (let R = rowBits(B, q, c, y, W, need_b) & ODD_B; R; R &= R - 1) {
+      const x = W * 32 + 31 - Math.clz32(R & -R); if (x > xe) break; const s = score(f, t.f, x, y) + t.bonus - far(x, y, t.u, t.size); if (s > floor && (!best || s > best.s)) best = { s, x, y, t };
     } }
   if (!best) return null;
   let b = best; for (const g of [.9, .95, 1, 1.05, 1.1]) { const t = template(best.t.u, best.t.size * g, best.t.f.n); for (let y = best.y - 3; y <= best.y + 3; y++) for (let x = best.x - 3; x <= best.x + 3; x++) { if (x < 0 || y < 0 || x + t.w >= f.w || y + t.h >= ROWS) continue; const s = score(f, t, x, y) + best.t.bonus - far(x, y, best.t.u, t.size); if (s > b.s) b = { s, x, y, size: t.size }; } }
