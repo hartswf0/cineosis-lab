@@ -68,6 +68,15 @@ Draw a line, tap a face or tap a color. Up to three of them can be asked of one 
 - `kin.json`: which films set each other off. CLIP and a color histogram only decide the order. Every film under a word was looked at (`make/kin-words.txt`); FACE comes from the face finder. Made by `make/kin.py`.
 - `make/ch.js`, `make/cs.js`: play it on several screens; failed lines, stray taps and double taps.
 
+## With friends
+
+`friends.js` adds two ways to play Chain together. Players are colours.
+
+- **One phone** (2 to 4 players): players pass the phone. A page that beats the last player's page steals half of it.
+- **Each phone** (2 to 6 players): one phone opens a room (QR code, 4 letters, or `#play=CODE`). All draw on the same picture for 45 seconds, 6 turns. A friend's line shows on your picture: tap it to use it, and its owner gets 500. The same film as a friend is ×2. The winner's last film is the next picture.
+- The first phone counts the points. It trusts what each phone reports, so a changed page could cheat. If it reloads, the game comes back; if it leaves, the game ends for all.
+- Tests: `make/fp.js` (one phone), `make/fr.js` (rooms; `late`, `drop`, `host`, `bye`, `nap`, `reload`), `make/hd.js`, `make/en.js`.
+
 ## The film, again and out
 
 - `send.js` makes the file, keeps the last one on this phone, and shares it. Both games use it. Nothing is uploaded.
