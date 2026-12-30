@@ -62,3 +62,11 @@ Draw a line, tap a face or tap a color. Up to three of them can be asked of one 
 
 - `kin.json`: which films set each other off. CLIP and a color histogram only decide the order. Every film under a word was looked at (`make/kin-words.txt`); FACE comes from the face finder. Made by `make/kin.py`.
 - `make/ch.js`, `make/cs.js`: play it on several screens; failed lines, stray taps and double taps.
+
+## The film, again and out
+
+- `send.js` makes the file, keeps the last one on this phone, and shares it. Both games use it. Nothing is uploaded.
+- The file is made while the first showing runs, so one tap on Send shares it. A new game does not stop it.
+- `comic.js` turns a game of Chain into a film: the best four chains, on the beat of the record.
+- The first frame is a whole page, because it is the picture that people see when the film is sent.
+- Tests: `make/cf.js`, `make/ot.js`, `make/crit.js` (Chain), `make/crm.js` (main game).
