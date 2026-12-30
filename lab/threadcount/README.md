@@ -2,7 +2,12 @@
 
 Draw a line on a picture. The game finds the same line in 1,382 shots from 874 old films, and in your own photos and films. Three films have it. Tap one: you get its points, and you draw on it next.
 
-**The game (what opens)**
+**Pages**
+- `index.html` (`chain.js`, `comic.js`): the game that opens. It was called Chain while it was a test. See "Chain" below.
+- `reels.html`: Eight Reels, play with friends, your own photos, and the older games (`?game=…`).
+- Old links still work: `index.html` sends `#room=`, `#dare=` and `?game=` to `reels.html`, and `chain.html` opens the front page.
+
+**Eight Reels (`reels.html`)**
 - Eight reels. The targets are 500, 900, 1,400, 2,100, 3,000, 4,200, 5,800 and 7,800 points. You have 4 turns in each reel.
 - While you draw, the page shows how many films still have the line. A longer line gets more points. If no film has it, your streak ends. After reel 1, the second miss in a reel, and each miss after it, also uses 1 turn.
 - 2 hearts. If you have no turns left, you lose 1 heart and get 2 more turns.
@@ -14,7 +19,7 @@ Draw a line on a picture. The game finds the same line in 1,382 shots from 874 o
 
 The words on screen follow Simplified Technical English: short, active, one instruction in a sentence.
 
-**The older games** are still here, with all five needles: add `?game=quilt`, `?game=snaps`, `?game=wander` or `?game=thread` to the address. The rest of this page is about them and about how it all works.
+**The older games** are still here, with all five needles: add `?game=quilt`, `?game=snaps`, `?game=wander` or `?game=thread` to the address of `reels.html`. The rest of this page is about them and about how it all works.
 
 One picture, five needles. Whatever you ask with a needle is looked for in 1,382 shots from 874 old films, and in your own photos and films. The best five (six on a wide screen) come to the table, sewn together. You pick one: it gives its points, and it is the next picture to pull from.
 
