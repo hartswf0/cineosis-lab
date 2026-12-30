@@ -6,7 +6,7 @@ const streak = () => times(chainOf(me()));
 /* ---- while the finger is still drawing, the films that have the line show up. The longer the line, the fewer are left */
 const Peek = {
   bin: null, urls: new Map(), at: new Map(), run: 0, busy: false, next: null, left: null, not: null,
-  load() { return this.bin ||= fetch('thumbs.bin?14').then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).then(b => { const v = new DataView(b), n = v.getUint16(0, true), o = []; let k = 2 + 2 * n; for (let i = 0; i < n; i++) { const l = v.getUint16(2 + 2 * i, true); o.push([k, k += l]); } return { b, o }; }).catch(() => { this.bin = null; return null; }); },
+  load() { return this.bin ||= fetch('thumbs.bin?15').then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).then(b => { const v = new DataView(b), n = v.getUint16(0, true), o = []; let k = 2 + 2 * n; for (let i = 0; i < n; i++) { const l = v.getUint16(2 + 2 * i, true); o.push([k, k += l]); } return { b, o }; }).catch(() => { this.bin = null; return null; }); },
   async url(n) { if (films[n].own) return Own.list.find(o => o.n === n)?.thumb; const q = await this.load(); if (!q?.o[n]) return ''; if (!this.urls.has(n)) this.urls.set(n, URL.createObjectURL(new Blob([q.b.slice(...q.o[n])], { type: 'image/webp' }))); return this.urls.get(n); },
   /* five frames, waiting */
   frames() { const w = $('#peek'), on = easy() && /home|draw|find/.test(phase) && A && !G.dare === !G.dare; w.hidden = !on; if (on && !w.childElementCount) for (let i = 0; i < 5; i++) { const s = make('span', '', w); s.style.setProperty('--r', Hand.h1(i * 3 + 2) * 3 + 'deg'); } return w; },
