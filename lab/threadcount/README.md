@@ -100,9 +100,18 @@ Shots 4992 to 10671 live in their own repository, [threadcount-films](https://gi
 
 - Three hand-drawn buttons by the picture. Color and face show only if the picture has them. Line: draw. Color: slide your finger, the color under it is the one you ask for. Face: tap the face.
 - The fewer films have what you ask for, the more it is worth: `STEPS` in `chain.js` goes from ×2 (500 films or more) to ×20 (one film). The number changes while your finger moves.
-- While the finger moves, the count is an estimate from one film in four (about 0.1 s each, `make/est.js`). When it rests, it is the full search, and the same as the result (`make/sk.js`).
+- While the finger moves, the game looks at a quarter of the shots at a time (`peek`). When it rests, all four are done, and the count is the same as the result (`make/sk.js`).
+- Face: tap the eyes (where the face looks) or the mouth (what it feels). The drawn glasses and lips are points on the head model, so they turn with it (`part`).
+- A rare match never pays less than an easy one: `GIFT` sets how many free films a match gives, at least and at most (`make/fair.js`). The number on each stack of films is how many free films it brings.
 - You can ask for up to three things. If no film has them all, you keep what you had, lose one step, and cannot add more in that turn.
 - `chainFrom` prefers chains that end on a picture with color or a face, because that is the next picture. About three in four games start in color.
+
+## The wall and the comic page
+
+- `wall.js` shows one tiny picture for each film that still fits, oldest first. The others fall off, and those that stay grow. The tiny pictures are in `t0..t4.webp` here and `t0..t5.webp` in the second store (`make/thumbs.py`, 40 x 30 pixels, 1,024 shots on a sheet).
+- The film you tap is the film that comes: the same card grows into the big panel (`take`, `held`). Each film comes in big, then goes to its place when the next one comes. A tap at any time brings all the rest at once. The last film grows into the next picture (`turn_`).
+- The first picture does not wait for the lines of all films (7 MB). They come behind it, and a search waits for them (`Core`).
+- To look at the motion: `make/rec.js` keeps every painted frame, `make/strip.py` puts them side by side.
 
 ## With friends
 
