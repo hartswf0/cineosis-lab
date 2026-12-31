@@ -1,5 +1,5 @@
 "use strict";
-importScripts('find.js?15', 'score.js?14', 'edges.js', 'lines.js', 'whole.js');
+importScripts('find.js?16', 'score.js?14', 'edges.js', 'lines.js', 'whole.js');
 /* a third of the archive as edges. Asked for a line, or for a whole picture, it gives back its best few */
 let P = [], loaded = null; const seen = new Map(), open_ = async u => new Uint8Array(await new Response((await fetch(u)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 const each = hits => { const b = new Map(); for (const h of hits) { const o = b.get(h.n); if (!o || h.rank > o.rank) b.set(h.n, h); } return [...b.values()].sort((a, b) => b.rank - a.rank); };
@@ -7,7 +7,7 @@ const each = hits => { const b = new Map(); for (const h of hits) { const o = b.
 let tone = null; const tones_ = () => tone ||= Promise.all([open_(loaded.tones), fetch('mean.json').then(r => r.json())]).then(([t, m]) => { Whole.set(m); let i = 0; for (const f of P) if (!f.mine) { f.tone = t.subarray(i * 192, i * 192 + 192); i++; } });
 const whole = f => f.whole ||= Whole.read(f.cells, f.w, f.tone, f.wide);
 onmessage = async ({ data: m }) => {
-  if (m.load) { loaded = m; const all = await open_(m.load); let o = 0; P = m.stills.map(s => { const cells = all.subarray(o, o += ROWS * s.w); return { ...s, cells, wide: spread(cells, s.w) }; }); return postMessage({ id: m.id, n: P.length }); }
+  if (m.load) { let all; try { all = await open_(m.load); } catch { return postMessage({ id: m.id, bad: true }); } if (!m.more) loaded = m; let o = 0; const L = m.stills.map(s => { const cells = all.subarray(o, o += ROWS * s.w); return { ...s, cells, wide: spread(cells, s.w) }; }); P = m.more ? P.concat(L) : L; (async () => { for (let i = 0; i < L.length; i += 24) { for (const f of L.slice(i, i + 24)) f.bits || bitsOf(f); await new Promise(r => setTimeout(r, 8)); } })(); /* ready before the first line */ return postMessage({ id: m.id, n: P.length }); }
   if (m.warm) { try { await tones_(); } catch { tone = null; return postMessage({ id: m.id }); } for (let i = 0; i < P.length; i += 12) { P.slice(i, i + 12).forEach(whole); await new Promise(r => setTimeout(r, 25)); } return postMessage({ id: m.id }); }
   /* your own pictures: read here, kept here */
   if (m.read) { const r = readEdges(m.read, m.w); return postMessage({ id: m.id, cells: r.cells, w: r.w, tone: r.tone }); }
