@@ -20,7 +20,7 @@ onmessage = async ({ data: m }) => {
   const pr = prepare(m.line), Z = boxOf(m.line) * ROWS, T = pr.T.filter(t => t.size >= Z * .55 && t.size <= Z * 1.5);
   if (!T.length) T.push(pr.T.reduce((a, b) => Math.abs(b.size - Z) < Math.abs(a.size - Z) ? b : a));
   const w = plain(m.line), at = w > 0 ? whereabouts(m.line, m.ar || 4 / 3, w) : null;
-  for (const f of P) { if (not.has(f.n) || m.live && f.j && !f.mine) continue; const r = look(f, T, .05, at); if (!r) continue; const p = pr.u.p.map(q => [q[0] * r.k + r.x, q[1] * r.k + r.y]), h = at ? honest(f, p, stitches(f, p), m.line, m.ar || 4 / 3, w) : stitches(f, p), real = h.reduce((a, b) => a + b) / STITCH; out.push({ n: f.n, j: f.j, real, h, p, rank: real + .22 * r.s + .12 * Math.min(1, r.k * ROWS / Z) }); }
+  for (const f of P) { if (m.part >= 0 && (f.n / 12 | 0) % 4 !== m.part || not.has(f.n) || (m.live || m.one) && f.j && !f.mine) continue; const r = look(f, T, .05, at); if (!r) continue; const p = pr.u.p.map(q => [q[0] * r.k + r.x, q[1] * r.k + r.y]), h = at ? honest(f, p, stitches(f, p), m.line, m.ar || 4 / 3, w) : stitches(f, p), real = h.reduce((a, b) => a + b) / STITCH; out.push({ n: f.n, j: f.j, real, h, p, rank: real + .22 * r.s + .12 * Math.min(1, r.k * ROWS / Z) }); }
   if (m.live) { const L = each(out.filter(h => h.real >= .5)); return postMessage({ id: m.id, ns: L.map(h => h.n), hits: L.slice(0, 6).map(({ n, p, rank }) => ({ n, p, rank })) }); }
   postMessage({ id: m.id, hits: m.all ? out.filter(h => h.real >= (m.low || .45)) : each(out).slice(0, 9) });
 };
