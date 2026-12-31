@@ -79,7 +79,7 @@ The game grew from 1,382 to 4,992 shots. The 3,610 new ones come from Cineosis (
 - A new shot has one still. Only faces were found in them: the older games' pairs, things and movements know the first 1,382 shots only.
 - `find.js` tests 32 places at once (one bit each). It gives exactly the same answers as before in half the time (`make/grow/same.js`).
 - Chain: close matches come first, looser ones only if there are fewer than six films. A free color link must be a closer color than before, so that asking for more gives a longer chain (`make/bal.js`).
-- `kin.json` also holds `first` (115 first pictures picked by eye), `cut` (when a clip changes to another shot, so a panel stops before it) and `skip` (stills too dark, blurred or doubled to use in Chain).
+- `kin.json` also holds `first` (157 first pictures picked by eye, 42 of them in color), `cut` (when a clip changes to another shot, so a panel stops before it) and `skip` (stills too dark, blurred or doubled to use in Chain).
 - `make/grow/`: the steps, in order: `sel`, `th`, `emb`, `sheet`, `final`, `get`, `proc`, `semb`, `build`, `cuts`, `cutpick`, `kin`, `ends`.
 
 ## The second store (December 2026)
@@ -95,6 +95,14 @@ Shots 4992 to 10671 live in their own repository, [threadcount-films](https://gi
 - After a fresh critique: 54 shots that stood in the archive twice are hidden (`make/grow2/twins.py`); a film drops behind others each time it comes back (`late` in `chain.js`, `make/hint.js`); the search gets ready behind the first picture.
 - For a test on this computer, put the store at `more/` beside `index.html`.
 - `make/grow2/`: the steps that differ from `make/grow/`.
+
+## You choose: line, color or face
+
+- Three hand-drawn buttons by the picture. Color and face show only if the picture has them. Line: draw. Color: slide your finger, the color under it is the one you ask for. Face: tap the face.
+- The fewer films have what you ask for, the more it is worth: `STEPS` in `chain.js` goes from ×2 (500 films or more) to ×20 (one film). The number changes while your finger moves.
+- While the finger moves, the count is an estimate from one film in four (about 0.1 s each, `make/est.js`). When it rests, it is the full search, and the same as the result (`make/sk.js`).
+- You can ask for up to three things. If no film has them all, you keep what you had, lose one step, and cannot add more in that turn.
+- `chainFrom` prefers chains that end on a picture with color or a face, because that is the next picture. About three in four games start in color.
 
 ## With friends
 
