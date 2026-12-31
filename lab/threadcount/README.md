@@ -1,5 +1,7 @@
 # Thread Count
 
+**Draw one line. Pull a century through it.**
+
 Draw a line on a picture. The game finds the same line in 10,592 shots from 1,329 old films. (The older games in `reels.html` use 4,992 of them, and your own photos and films.) Three films have it. Tap one: you get its points, and you draw on it next.
 
 **Pages**
@@ -110,3 +112,7 @@ Shots 4992 to 10671 live in their own repository, [threadcount-films](https://gi
 - `comic.js` turns a game of Chain into a film: the best four chains, on the beat of the record.
 - The first frame is a whole page, because it is the picture that people see when the film is sent.
 - Tests: `make/cf.js`, `make/ot.js`, `make/crit.js` (Chain), `make/crm.js` (main game).
+
+## Link preview
+
+`card.jpg` (1200 × 630) is the picture that shows when someone shares the link. It is a screenshot of `make/card/card.html`. When it changes, raise the number after `card.jpg?` in both pages. `make/logo.js` checks that the first screen's line fits on seven screen sizes.
