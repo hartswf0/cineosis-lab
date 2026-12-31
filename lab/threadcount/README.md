@@ -1,6 +1,6 @@
 # Thread Count
 
-Draw a line on a picture. The game finds the same line in 4,992 shots from 1,300 old films, and in your own photos and films. Three films have it. Tap one: you get its points, and you draw on it next.
+Draw a line on a picture. The game finds the same line in 10,592 shots from 1,329 old films. (The older games in `reels.html` use 4,992 of them, and your own photos and films.) Three films have it. Tap one: you get its points, and you draw on it next.
 
 **Pages**
 - `index.html` (`chain.js`, `comic.js`): the game that opens. It was called Chain while it was a test. See "Chain" below.
@@ -79,6 +79,20 @@ The game grew from 1,382 to 4,992 shots. The 3,610 new ones come from Cineosis (
 - Chain: close matches come first, looser ones only if there are fewer than six films. A free color link must be a closer color than before, so that asking for more gives a longer chain (`make/bal.js`).
 - `kin.json` also holds `first` (115 first pictures picked by eye), `cut` (when a clip changes to another shot, so a panel stops before it) and `skip` (stills too dark, blurred or doubled to use in Chain).
 - `make/grow/`: the steps, in order: `sel`, `th`, `emb`, `sheet`, `final`, `get`, `proc`, `semb`, `build`, `cuts`, `cutpick`, `kin`, `ends`.
+
+## The second store (December 2026)
+
+Shots 4992 to 10671 live in their own repository, [threadcount-films](https://github.com/hartswf0/threadcount-films), served at `/threadcount-films/` on the same site. Only Chain uses them.
+
+- The game opens with its own 4,992 shots. Then `More` in `chain.js` reads `more.json` (titles, links, faces, cuts) and three files of edges. If the store does not answer, the game goes on without it (`make/more.js`).
+- `more.json` replaces the links of all shots (`kin`), so old films also set off new ones. When it changes, raise `More.v`.
+- A phone with six or more cores looks through the new edges with three more workers. Others add them to the first three.
+- A phone that saves data (`saveData`) does not fetch them, unless a link or a game with friends needs them.
+- In a game on separate phones, each phone waits up to 9 seconds for `more.json`, so that all know the same films.
+- Six reviewers looked at all 7,230 candidates and took out about 1,200; three looked at 1,761 first and last frames that differ from the still; two checked each word. All are listed as public domain by the Internet Archive.
+- After a fresh critique: 54 shots that stood in the archive twice are hidden (`make/grow2/twins.py`); a film drops behind others each time it comes back (`late` in `chain.js`, `make/hint.js`); the search gets ready behind the first picture.
+- For a test on this computer, put the store at `more/` beside `index.html`.
+- `make/grow2/`: the steps that differ from `make/grow/`.
 
 ## With friends
 

@@ -29,11 +29,12 @@ function spread(src, w) {
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < w; x++) { const v = src[y * w + x]; if (!v) continue; for (let j = y ? -1 : 0; j <= (y < ROWS - 1 ? 1 : 0); j++) for (let i = x ? -1 : 0; i <= (x < w - 1 ? 1 : 0); i++) o[(y + j) * w + x + i] |= v; }
   return o;
 }
-function score(f, t, x, y) { // 0..1: how much of the line is there, less what clutter would give anyway
+function score(f, t, x, y, least = -9) { // 0..1: how much of the line is there, less what clutter would give anyway
   const { cells: C, wide: S, w } = f; let s = 0, gap = 0, worst = 0, hit = 0;
   for (let i = 0; i < t.n; i++) {
     const X = x + t.X[i], Y = y + t.Y[i], c = Y * w + X, m = t.M[i], b = S[c];
     if (b & m) { hit++; s += (C[c] & m ? 1 : .62) - .13 * (POP[b] - POP[b & m]); gap = 0; } else { gap++; if (gap > worst) worst = gap; }
+    if ((i & 7) === 7 && (s + t.n - 1 - i) / t.n - .8 * Math.max(0, worst / t.n - .05) <= least) return -9; /* it cannot win any more */
   }
   return s / t.n - .8 * Math.max(0, worst / t.n - .05);
 }
@@ -66,10 +67,10 @@ function look(f, T, floor, at) {
   for (const t of T) { const c = t.c, xe = f.w - c.w - 2, ye = ROWS - c.h - 2; if (xe < 1 || ye < 1) continue;
     const B = f.bits || bitsOf(f), q = f.q; if (!c.D) c.D = Uint8Array.from(c.M, m => PAIR_B[m]);
     for (let y = 1; y <= ye; y += 2) for (let W = 0; W <= xe >> 5; W++) for (let R = rowBits(B, q, c, y, W, need_b) & ODD_B; R; R &= R - 1) {
-      const x = W * 32 + 31 - Math.clz32(R & -R); if (x > xe) break; const s = score(f, t.f, x, y) + t.bonus - far(x, y, t.u, t.size); if (s > floor && (!best || s > best.s)) best = { s, x, y, t };
+      const x = W * 32 + 31 - Math.clz32(R & -R); if (x > xe) break; const e = t.bonus - far(x, y, t.u, t.size), s = score(f, t.f, x, y, (best ? best.s : floor) - e - 1e-9) + e; if (s > floor && (!best || s > best.s)) best = { s, x, y, t };
     } }
   if (!best) return null;
-  let b = best; for (const g of [.9, .95, 1, 1.05, 1.1]) { const t = template(best.t.u, best.t.size * g, best.t.f.n); for (let y = best.y - 3; y <= best.y + 3; y++) for (let x = best.x - 3; x <= best.x + 3; x++) { if (x < 0 || y < 0 || x + t.w >= f.w || y + t.h >= ROWS) continue; const s = score(f, t, x, y) + best.t.bonus - far(x, y, best.t.u, t.size); if (s > b.s) b = { s, x, y, size: t.size }; } }
+  let b = best; for (const g of [.9, .95, 1, 1.05, 1.1]) { const t = (best.t.near ||= {})[g] ||= template(best.t.u, best.t.size * g, best.t.f.n); for (let y = best.y - 3; y <= best.y + 3; y++) for (let x = best.x - 3; x <= best.x + 3; x++) { if (x < 0 || y < 0 || x + t.w >= f.w || y + t.h >= ROWS) continue; const e = best.t.bonus - far(x, y, best.t.u, t.size), s = score(f, t, x, y, b.s - e - 1e-9) + e; if (s > b.s) b = { s, x, y, size: t.size }; } }
   const z = b.size || b.t.size, x1 = Math.min(f.w - 1, Math.ceil(b.x + b0(best).w * z)), y1 = Math.min(ROWS - 1, Math.ceil(b.y + b0(best).h * z)); let lit = 0, all = 0; // a picture that is all edges would hold any line: mark it down
   for (let y = b.y; y <= y1; y++) for (let x = b.x; x <= x1; x++) { all++; if (f.cells[y * f.w + x]) lit++; }
   b.s -= .6 * Math.max(0, lit / all - .3);
